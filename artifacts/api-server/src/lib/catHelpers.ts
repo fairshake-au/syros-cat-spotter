@@ -660,13 +660,14 @@ export async function getProfileStats(deviceId: string): Promise<ProfileStats> {
       ),
     );
 
-  // SYC-677 R22b: the team desk discovers nothing in anyone's totals.
+  // SYC-677 R22b: the team desk discovers nothing in anyone's totals. A cat
+  // merged into another is not counted, so the square agrees with the list.
   const [disc] = isTeamDesk(deviceId)
     ? [{ n: 0 }]
-    : await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(catsTable)
-        .where(eq(catsTable.discovererDeviceId, deviceId));
+    : await liveCats(
+        { n: sql<number>`count(*)::int` },
+        { where: eq(catsTable.discovererDeviceId, deviceId) },
+      );
 
   return {
     points: profile?.points ?? 0,

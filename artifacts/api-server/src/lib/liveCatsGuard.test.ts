@@ -78,7 +78,6 @@ const ALLOWLIST: Record<string, readonly string[]> = {
     "catsOfPhoto: lookup by photo id; the ids go through canonicalCatOf in targetsOf",
   ],
   "artifacts/api-server/src/lib/catHelpers.ts": [
-    "getProfileStats: cats this device discovered; credit (spec 4.2)",
     "profilePayload: cats this device owns; a merged-away cat never has an owner (spec 4.1)",
   ],
   "artifacts/api-server/src/lib/catIdentity.ts": [

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { db, observationsTable, pointsLedgerTable, pool, profilesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { catsTable, db, observationsTable, pointsLedgerTable, pool, profilesTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   openai: { chat: { completions: { create: vi.fn() } } },
@@ -175,6 +175,22 @@ describe("spec test 7: points are unchanged; the collection and stamps show the 
     expect(await getProfileStats(spotter)).toEqual(statsBefore);
     expect(statsBefore).toMatchObject({ points: 15, totalSightings: 1, catsSpotted: 1 });
     expect(await spottedCatIds(spotter)).toEqual([agatha]);
+  });
+});
+
+describe("first finds leaves out a cat merged into another", () => {
+  it("counts the survivor only while the merge stands, and both once it is undone", async () => {
+    const mimi = await kit.cat();
+    const agatha = await kit.cat();
+    const spotter = kit.device();
+    await db.update(catsTable).set({ discovererDeviceId: spotter }).where(inArray(catsTable.id, [mimi, agatha]));
+    expect((await getProfileStats(spotter)).uniqueCatsDiscovered).toBe(2);
+
+    const mergeId = await recordedMerge(mimi, agatha);
+    expect((await getProfileStats(spotter)).uniqueCatsDiscovered).toBe(1);
+
+    await recordedUndo(mergeId);
+    expect((await getProfileStats(spotter)).uniqueCatsDiscovered).toBe(2);
   });
 });
 
