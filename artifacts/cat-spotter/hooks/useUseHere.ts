@@ -1,6 +1,11 @@
 import { useCallback, useRef } from 'react';
+import { Platform } from 'react-native';
 import { getFreshPosition, type Coords } from '@/lib/currentPosition';
 import type { LocationPermission } from '@/lib/locationPermission';
+
+// How long a browser's permission prompt may sit unanswered before we give up.
+// The fresh lookup that follows has its own 15 s.
+const WEB_ASK_LIMIT_MS = 15_000;
 
 export type UseHereAnswer = 'ok' | 'off' | 'notFound';
 
@@ -9,6 +14,8 @@ interface Input {
   photo: object | null;
   /** The spot is being sent. */
   sending: boolean;
+  /** Counts the spotter's own moves of the pin (never this lookup's). */
+  pinMoves: number;
   permission: LocationPermission;
   askAndLocate: () => Promise<unknown>;
   /** A fresh position, for the photo that asked. */
@@ -24,18 +31,46 @@ interface Input {
  * to the photo it was asked for: if the photo was replaced or discarded, or the
  * spot is being sent, nothing changes (the answer is `ok`, so no message shows).
  */
-export function useUseHere({ photo, sending, permission, askAndLocate, onFound }: Input) {
-  const latest = useRef({ photo, sending, permission, askAndLocate, onFound });
-  latest.current = { photo, sending, permission, askAndLocate, onFound };
+export function useUseHere({ photo, sending, pinMoves, permission, askAndLocate, onFound }: Input) {
+  const latest = useRef({ photo, sending, pinMoves, permission, askAndLocate, onFound });
+  latest.current = { photo, sending, pinMoves, permission, askAndLocate, onFound };
 
   return useCallback(async (): Promise<UseHereAnswer> => {
     const forPhoto = latest.current.photo;
-    const stale = () => latest.current.photo !== forPhoto || latest.current.sending;
+    const movesAtTap = latest.current.pinMoves;
+    let gaveUp = false;
+    // Nothing changes if the photo was replaced, the spot is being sent, we gave
+    // up, or the spotter moved the pin since the tap: their move wins.
+    const stale = () =>
+      gaveUp ||
+      latest.current.photo !== forPhoto ||
+      latest.current.sending ||
+      latest.current.pinMoves !== movesAtTap;
     if (forPhoto === null || stale()) return 'ok';
     const { permission: before, askAndLocate: ask } = latest.current;
     if (before === 'denied-final') return 'off';
     if (before !== 'granted') {
-      await ask();
+      if (Platform.OS === 'web') {
+        // A browser's prompt can go unanswered for good; a phone's box is
+        // never timed out while it is up.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = await Promise.race([
+          ask().then(
+            () => false,
+            () => false,
+          ),
+          new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => resolve(true), WEB_ASK_LIMIT_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+        if (timedOut) {
+          gaveUp = true;
+          return 'notFound';
+        }
+      } else {
+        await ask();
+      }
       if (stale()) return 'ok';
     }
     const answer = await getFreshPosition({ webMayAsk: true });

@@ -7,10 +7,15 @@
  */
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getFreshPosition = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/currentPosition', () => ({ getFreshPosition }));
+const os = vi.hoisted(() => ({ current: 'web' }));
+vi.mock('react-native', async () => {
+  const rn = await vi.importActual<Record<string, unknown>>('react-native-web');
+  return { ...rn, Platform: { ...(rn.Platform as object), get OS() { return os.current; } } };
+});
 
 import { useUseHere } from '../useUseHere';
 
@@ -30,12 +35,13 @@ function deferred<T>() {
 function setup(over: Partial<Props> = {}) {
   const onFound = vi.fn();
   const askAndLocate = vi.fn().mockResolvedValue(REMEMBERED);
-  const base: Props = { photo: photoA, sending: false, permission: 'granted', askAndLocate, onFound };
+  const base: Props = { photo: photoA, sending: false, pinMoves: 0, permission: 'granted', askAndLocate, onFound };
   const hook = renderHook((p: Props) => useUseHere(p), { initialProps: { ...base, ...over } });
   return { ...hook, onFound, askAndLocate, base };
 }
 
 beforeEach(() => {
+  os.current = 'web';
   getFreshPosition.mockReset();
   getFreshPosition.mockResolvedValue({ kind: 'ok', coords: HERE, at: 1 });
 });
@@ -174,5 +180,114 @@ describe('the answer belongs to its photo', () => {
     });
     expect(getFreshPosition).not.toHaveBeenCalled();
     expect(onFound).not.toHaveBeenCalled();
+  });
+});
+
+describe('an ask nobody answers', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('on the web gives up after 15 s with notFound, and never goes on to look', async () => {
+    vi.useFakeTimers();
+    const ask = deferred<unknown>();
+    const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+    askAndLocate.mockReturnValue(ask.promise);
+    let answer: unknown = 'pending';
+    act(() => {
+      void result.current().then((a) => (answer = a));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_999);
+    });
+    expect(answer).toBe('pending');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(answer).toBe('notFound');
+    // The prompt is answered at last: too late to move the pin.
+    await act(async () => {
+      ask.resolve(HERE);
+    });
+    expect(getFreshPosition).not.toHaveBeenCalled();
+    expect(onFound).not.toHaveBeenCalled();
+  });
+
+  it('a phone never times out while its permission box is up', async () => {
+    vi.useFakeTimers();
+    os.current = 'ios';
+    const ask = deferred<unknown>();
+    const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+    askAndLocate.mockReturnValue(ask.promise);
+    let answer: unknown = 'pending';
+    act(() => {
+      void result.current().then((a) => (answer = a));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    expect(answer).toBe('pending');
+    await act(async () => {
+      ask.resolve(null);
+    });
+    expect(answer).toBe('ok');
+    expect(onFound).toHaveBeenCalledWith(HERE);
+  });
+
+  it('an ask answered in time is not cut short, and the lookup keeps its own limit', async () => {
+    vi.useFakeTimers();
+    const { result, onFound } = setup({ permission: 'not-asked' });
+    await act(async () => {
+      await result.current();
+    });
+    expect(onFound).toHaveBeenCalledWith(HERE);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(onFound).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the spotter moves the pin while it looks', () => {
+  it('their move wins: the answer is dropped, with no message', async () => {
+    const lookup = deferred<unknown>();
+    getFreshPosition.mockReturnValue(lookup.promise);
+    const { result, rerender, onFound, base } = setup();
+    let answer: unknown;
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current().then((a) => (answer = a));
+    });
+    rerender({ ...base, pinMoves: 1 });
+    await act(async () => {
+      lookup.resolve({ kind: 'ok', coords: HERE, at: 1 });
+      await pending;
+    });
+    expect(onFound).not.toHaveBeenCalled();
+    expect(answer).toBe('ok');
+  });
+
+  it('a move while the phone asks also stops it, and an off answer says nothing', async () => {
+    const ask = deferred<unknown>();
+    getFreshPosition.mockResolvedValue({ kind: 'off' });
+    const { result, rerender, askAndLocate, base } = setup({ permission: 'not-asked' });
+    askAndLocate.mockReturnValue(ask.promise);
+    let answer: unknown;
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current().then((a) => (answer = a));
+    });
+    rerender({ ...base, permission: 'not-asked', pinMoves: 1 });
+    await act(async () => {
+      ask.resolve(null);
+      await pending;
+    });
+    expect(answer).toBe('ok');
+  });
+
+  it('a pin moved before the tap is still replaced', async () => {
+    const { result, onFound } = setup({ pinMoves: 3 });
+    await act(async () => {
+      await result.current();
+    });
+    expect(onFound).toHaveBeenCalledWith(HERE);
   });
 });
