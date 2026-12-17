@@ -30,6 +30,8 @@ export interface Coords {
 interface LocationContextValue {
   permission: LocationPermission;
   coords: Coords | null;
+  /** When `coords` was taken: the position's own time (ms), not when it arrived. Null if unknown. */
+  coordsAt: number | null;
   /** True only while a read or an ask is running. */
   loading: boolean;
   /** Refused, declined, or the last ask ended without a fix. */
@@ -50,18 +52,33 @@ const CACHED_FIX_MAX_AGE_MS = 5 * 60 * 1000;
 // The browser's PositionError code for "permission denied".
 const WEB_DENIED_CODE = 1;
 
-async function getWebPosition(): Promise<Coords> {
+/** A position with its own time (null when the phone gave none). */
+interface Fix {
+  coords: Coords;
+  at: number | null;
+}
+
+/** The position's own time; a clock ahead of ours counts as now. */
+function fixTime(timestamp: unknown): number | null {
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return null;
+  return Math.min(timestamp, Date.now());
+}
+
+function toFix(pos: { coords: Coords; timestamp?: unknown }): Fix {
+  return {
+    coords: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+    at: fixTime(pos.timestamp),
+  };
+}
+
+async function getWebPosition(): Promise<Fix> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error('unsupported'));
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        }),
+      (pos) => resolve(toFix(pos)),
       (err) => reject(err),
       { enableHighAccuracy: true, timeout: WEB_TIMEOUT_MS },
     );
@@ -74,30 +91,21 @@ async function getWebPosition(): Promise<Coords> {
  * a cached fix is shown at once when there is one (`onCached`) and the fresh
  * GPS read is capped with a hard timeout. Null = timed out with no cached fix.
  */
-async function readNativePosition(onCached: (c: Coords) => void): Promise<Coords | null> {
+async function readNativePosition(onCached: (f: Fix) => void): Promise<Fix | null> {
   const lastKnown = await Location.getLastKnownPositionAsync({
     maxAge: CACHED_FIX_MAX_AGE_MS,
   });
-  if (lastKnown) {
-    onCached({
-      latitude: lastKnown.coords.latitude,
-      longitude: lastKnown.coords.longitude,
-    });
-  }
+  if (lastKnown) onCached(toFix(lastKnown));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pos = await Promise.race([
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
     new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), NATIVE_TIMEOUT_MS);
     }),
   ]);
   clearTimeout(timer);
-  if (pos) {
-    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-  }
-  return lastKnown
-    ? { latitude: lastKnown.coords.latitude, longitude: lastKnown.coords.longitude }
-    : null;
+  if (pos) return toFix(pos);
+  return lastKnown ? toFix(lastKnown) : null;
 }
 
 /**
@@ -108,6 +116,7 @@ async function readNativePosition(onCached: (c: Coords) => void): Promise<Coords
 export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [permission, setPermission] = useState<LocationPermission>('not-asked');
   const [coords, setCoords] = useState<Coords | null>(null);
+  const [coordsAt, setCoordsAt] = useState<number | null>(null);
   const [inFlight, setInFlight] = useState(0);
   const [choice, setChoice] = useState<LocationChoice>(null);
   const [lastAskFailed, setLastAskFailed] = useState(false);
@@ -123,12 +132,13 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const genRef = useRef(0);
   const askGenRef = useRef(0);
 
-  const applyCoords = useCallback((c: Coords | null) => {
-    coordsRef.current = c;
+  const applyCoords = useCallback((f: Fix | null) => {
+    coordsRef.current = f ? f.coords : null;
     if (!mounted.current) return;
-    setCoords(c);
+    setCoords(f ? f.coords : null);
+    setCoordsAt(f ? f.at : null);
     // A valid fix and "the last ask failed" never show together.
-    if (c) setLastAskFailed(false);
+    if (f) setLastAskFailed(false);
   }, []);
 
   const applyChoice = useCallback((c: LocationChoice) => {
@@ -172,8 +182,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         const pos =
           Platform.OS === 'web'
             ? await getWebPosition()
-            : await readNativePosition((c) => {
-                if (current()) applyCoords(c);
+            : await readNativePosition((f) => {
+                if (current()) applyCoords(f);
               });
         if (pos && current()) applyCoords(pos);
       } catch {
@@ -235,7 +245,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     const current = () => mounted.current && askGen === askGenRef.current;
     track(1);
     setLastAskFailed(false);
-    let pos: Coords | null = null;
+    let pos: Fix | null = null;
     try {
       if (Platform.OS === 'web') {
         // getCurrentPosition is what brings up the browser's box.
@@ -261,8 +271,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         const perm = mapNativePermission(request);
         if (current()) setPermission(perm);
         if (perm === 'granted') {
-          pos = await readNativePosition((c) => {
-            if (current()) applyCoords(c);
+          pos = await readNativePosition((f) => {
+            if (current()) applyCoords(f);
           });
           if (pos) {
             await writeLocationChoice(AsyncStorage, 'shared');
@@ -281,7 +291,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     // Any ask that ends without a fix counts as a failure (timeout, location
     // services off, refusal), as the old hook's `denied` did.
     if (current() && !pos) setLastAskFailed(true);
-    return pos;
+    return pos ? pos.coords : null;
   }, [applyChoice, applyCoords, readPermission, track]);
 
   const chooseMap = useCallback(() => {
@@ -294,8 +304,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const loading = inFlight > 0;
 
   const value = useMemo(
-    () => ({ permission, coords, loading, denied, choice, checked, askAndLocate, chooseMap }),
-    [permission, coords, loading, denied, choice, checked, askAndLocate, chooseMap],
+    () => ({ permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, chooseMap }),
+    [permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, chooseMap],
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

@@ -41,7 +41,7 @@ vi.mock('react-native', () => ({
   },
 }));
 vi.mock('expo-location', () => ({
-  Accuracy: { Balanced: 3 },
+  Accuracy: { Balanced: 3, High: 4 },
   getForegroundPermissionsAsync: h.getForegroundPermissionsAsync,
   requestForegroundPermissionsAsync: h.requestForegroundPermissionsAsync,
   getLastKnownPositionAsync: h.getLastKnownPositionAsync,
@@ -530,5 +530,111 @@ describe('LocationProvider (web)', () => {
     });
     await waitFor(() => expect(result.current.coords).toEqual(FIX.coords));
     expect(result.current.permission).toBe('granted');
+  });
+});
+
+describe('LocationProvider coordsAt (the position\'s own time)', () => {
+  const T = 1_700_000_000_000;
+
+  it('native: set with coords from the fresh position, asked for high accuracy', async () => {
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    expect(result.current.coordsAt).toBeNull();
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    expect(result.current.coords).toEqual(FIX.coords);
+    expect(result.current.coordsAt).toBe(T);
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4 });
+  });
+
+  it('native: a cached fix carries its own time while the fresh one is awaited', async () => {
+    h.getLastKnownPositionAsync.mockResolvedValue({
+      coords: { latitude: 1, longitude: 2 },
+      timestamp: T - 60_000,
+    });
+    h.getCurrentPositionAsync.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    vi.useFakeTimers();
+    await act(async () => {
+      const p = result.current.askAndLocate();
+      await vi.advanceTimersByTimeAsync(15000);
+      await p;
+    });
+    expect(result.current.coords).toEqual({ latitude: 1, longitude: 2 });
+    expect(result.current.coordsAt).toBe(T - 60_000);
+  });
+
+  it('a missing or non-numeric timestamp gives coordsAt null, a future one is now', async () => {
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    expect(result.current.coords).toEqual(FIX.coords);
+    expect(result.current.coordsAt).toBeNull();
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T + 5000 });
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    expect(result.current.coordsAt).toBe(T);
+  });
+
+  it('coords and coordsAt keep their values while a fresh lookup runs', async () => {
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    h.getCurrentPositionAsync.mockReturnValue(new Promise(() => undefined));
+    await act(async () => {
+      void result.current.askAndLocate();
+    });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.coords).toEqual(FIX.coords);
+    expect(result.current.coordsAt).toBe(T);
+  });
+
+  it('web: set with coords from the position\'s own time', async () => {
+    h.platform = 'web';
+    const getCurrentPosition = vi.fn((ok: (p: unknown) => void, _bad?: unknown, _opts?: unknown) =>
+      ok({ ...FIX, timestamp: T }),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: async () => ({ state: 'prompt' }) },
+      configurable: true,
+    });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    expect(result.current.coordsAt).toBe(T);
+    expect(getCurrentPosition.mock.calls[0][2]).toEqual({
+      enableHighAccuracy: true,
+      timeout: 10000,
+    });
+  });
+
+  it('coordsAt clears with coords when permission is withdrawn', async () => {
+    h.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await waitFor(() => expect(result.current.coordsAt).toBe(T));
+    h.getForegroundPermissionsAsync.mockResolvedValue(DENIED_FINAL);
+    await act(async () => {
+      h.appStateListeners.forEach((cb) => cb('active'));
+    });
+    await waitFor(() => expect(result.current.coords).toBeNull());
+    expect(result.current.coordsAt).toBeNull();
   });
 });
