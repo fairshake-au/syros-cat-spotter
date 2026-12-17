@@ -6,7 +6,9 @@
  * position (location refused, still searching after a few seconds, or the
  * phone is not on Syros) starts in Ermoupoli, so "Check for matches" is never
  * stuck. SYC-308: the camera and live view do the same when location is
- * refused or no position arrives in time; a phone fix off Syros stays the phone.
+ * refused or no position arrives in time; a current phone fix off Syros stays
+ * the phone. SYC-871: a position counts as current for a minute; after the
+ * wait, one under 5 minutes old on Syros is "last", anything else the town.
  *
  * Pure. Slice 5 adds the photo's own position as a first branch
  * (`photoPosition`), so the input carries the field already.
@@ -16,6 +18,10 @@ import type { LocationAskView } from './locationAsk';
 
 /** How long a library pick waits for the phone's position (plan Decision E1). */
 export const MAP_START_WAIT_MS = 4000;
+/** SYC-871: a position up to this old counts as where the phone is now. */
+export const PHONE_CURRENT_MS = 60_000;
+/** SYC-871: after the wait, a position under this old (and on Syros) is "last". */
+export const LAST_POSITION_MAX_MS = 5 * 60_000;
 
 export type PickSource = 'library' | 'camera' | 'live';
 
@@ -26,11 +32,16 @@ export interface MapStartCoords {
 
 export interface MapStartInput {
   source: PickSource;
-  /** The phone's position, as useAppLocation gives it. `loading` is not read:
-   * still searching and "nothing yet" both wait out MAP_START_WAIT_MS. */
-  phone: { coords: MapStartCoords | null; denied: boolean; loading: boolean };
+  /** The newest position with a known time (hooks/useFreshMapPosition.ts).
+   * `at` is when it was read; null means unknown, and a position with an
+   * unknown time is neither current nor "last". `loading` is not read: still
+   * searching and "nothing yet" both wait out MAP_START_WAIT_MS. */
+  phone: { coords: MapStartCoords | null; at: number | null; denied: boolean; loading: boolean };
   /** Time since the photo was picked. */
   waitedMs: number;
+  /** The time of this decision. The age is worked out from it, so the caller
+   * passes the clock at the moment it decides, never one from an earlier render. */
+  now: number;
   /** Slice 5's. Nothing reads a photo's position yet. */
   photoPosition?: undefined;
   /** SYC-524: what the Spot screen shows about location. Optional, treated as
@@ -38,44 +49,57 @@ export interface MapStartInput {
   ask?: LocationAskView;
 }
 
-export type ReadyMapStart = { status: 'ready'; coords: MapStartCoords; origin: 'phone' | 'town' };
+export type ReadyMapStart =
+  | { status: 'ready'; coords: MapStartCoords; origin: 'phone'; ageMs: number | null }
+  | { status: 'ready'; coords: MapStartCoords; origin: 'last' | 'town' };
 export type MapStart = { status: 'waiting' } | ReadyMapStart;
 
 function town(): ReadyMapStart {
   return { status: 'ready', coords: { ...ERMOUPOLI }, origin: 'town' };
 }
 
-export function resolveMapStart({ source, phone, waitedMs, ask = 'none' }: MapStartInput): MapStart {
-  const { coords } = phone;
+/** The last position if it is under 5 minutes old and on Syros, else the town. */
+function lastOrTown(reading: { coords: MapStartCoords; ageMs: number } | null): ReadyMapStart {
+  if (
+    reading &&
+    reading.ageMs < LAST_POSITION_MAX_MS &&
+    isOnSyros(reading.coords.latitude, reading.coords.longitude)
+  ) {
+    return { status: 'ready', coords: reading.coords, origin: 'last' };
+  }
+  return town();
+}
+
+export function resolveMapStart({ source, phone, waitedMs, now, ask = 'none' }: MapStartInput): MapStart {
   // SYC-524: no pin while the explain-first card shows, however long it takes.
   if (ask === 'card') return { status: 'waiting' };
   // Location is off, so there is nothing to wait for: the town, at once.
   if (ask === 'off-native' || ask === 'off-web') return town();
-  // The spotter chose the map for this photo ('link'). resolveMapStart isn't
-  // told which photo they answered, so: town straight away unless the phone
-  // already has a position, in which case the phone wins.
-  if (ask === 'link' && !coords) return town();
-  if (source !== 'library') {
-    // The camera and the live camera (SYC-308): the phone wherever it is, else
-    // Ermoupoli once location is refused or the wait is up, so the map is
-    // never stuck. Only the library checks isOnSyros.
-    if (coords) return { status: 'ready', coords, origin: 'phone' };
-    return phone.denied || waitedMs >= MAP_START_WAIT_MS ? town() : { status: 'waiting' };
+  // A position with an unknown time is neither current nor "last". A time a
+  // little ahead of ours counts as now.
+  const reading =
+    phone.coords && phone.at !== null
+      ? { coords: phone.coords, ageMs: Math.max(0, now - phone.at) }
+      : null;
+  if (reading && reading.ageMs <= PHONE_CURRENT_MS) {
+    // The library only trusts a phone that is on Syros; the camera takes it anywhere.
+    if (source !== 'library' || isOnSyros(reading.coords.latitude, reading.coords.longitude)) {
+      return { status: 'ready', coords: reading.coords, origin: 'phone', ageMs: reading.ageMs };
+    }
+    return town();
   }
-  if (coords) {
-    return isOnSyros(coords.latitude, coords.longitude)
-      ? { status: 'ready', coords, origin: 'phone' }
-      : town();
-  }
-  if (phone.denied || waitedMs >= MAP_START_WAIT_MS) return town();
+  // Not current. The spotter placing the pin themselves ('link') never waits,
+  // and neither does a refusal or the end of the wait.
+  if (ask === 'link' || phone.denied || waitedMs >= MAP_START_WAIT_MS) return lastOrTown(reading);
   return { status: 'waiting' };
 }
 
 /**
  * What the map's start becomes, given the one it has and the latest answer.
- * An Ermoupoli start gives way to a later phone fix on Syros until the spotter
- * first moves the map; after that nothing replaces it, so the pin never jumps
- * under a finger. A start from the phone is never replaced.
+ * A start from the last position or the town gives way to a later phone
+ * answer until the spotter first moves the map; after that nothing replaces
+ * it, so the pin never jumps under a finger. A start from the phone is never
+ * replaced, and neither the last position nor the town replaces the other.
  */
 export function nextMapStart(
   current: ReadyMapStart | null,
@@ -83,7 +107,7 @@ export function nextMapStart(
   touched: boolean,
 ): ReadyMapStart | null {
   if (!current) return resolved.status === 'ready' ? resolved : null;
-  if (current.origin === 'town' && !touched && resolved.status === 'ready' && resolved.origin === 'phone') {
+  if (current.origin !== 'phone' && !touched && resolved.status === 'ready' && resolved.origin === 'phone') {
     return resolved;
   }
   return current;
