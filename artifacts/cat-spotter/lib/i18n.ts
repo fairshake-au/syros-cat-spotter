@@ -399,6 +399,7 @@ const en: Dict = {
   notificationUnread: 'Unread',
   mapZoomIn: 'Zoom in',
   mapZoomOut: 'Zoom out',
+  mapFullScreen: 'Show the map full screen',
   mapResetNorth: 'Turn the map back to north',
   // SYC-705: the website map when MapLibre can't draw or can't download.
   mapNoWebgl: 'The map can’t show in this browser.',
@@ -1432,6 +1433,7 @@ const el: Dict = {
   notificationUnread: 'Αδιάβαστη',
   mapZoomIn: 'Μεγέθυνση',
   mapZoomOut: 'Σμίκρυνση',
+  mapFullScreen: 'Χάρτης σε πλήρη οθόνη',
   mapResetNorth: 'Γύρνα τον χάρτη ξανά προς τον βορρά',
   mapNoWebgl: 'Ο χάρτης δεν μπορεί να εμφανιστεί σε αυτόν τον browser.',
   mapLoadFailed: 'Ο χάρτης δεν φόρτωσε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.',
@@ -2427,6 +2429,7 @@ const fr: Dict = {
   notificationUnread: 'Non lue',
   mapZoomIn: 'Zoomer',
   mapZoomOut: 'Dézoomer',
+  mapFullScreen: 'Afficher la carte en plein écran',
   mapResetNorth: 'Remets la carte face au nord',
   mapNoWebgl: 'La carte ne peut pas s’afficher dans ce navigateur.',
   mapLoadFailed: 'La carte n’a pas pu se charger. Vérifie ta connexion et réessaie.',

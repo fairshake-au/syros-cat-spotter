@@ -6,6 +6,7 @@ import { Button } from '@/components/purropolis/Button';
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
 import { useMapLibre } from '@/components/map/useMapLibre.web';
+import { getFreshPosition } from '@/lib/currentPosition';
 import type { LatLng } from '@/lib/mercator';
 
 const START_ZOOM = 17;
@@ -15,12 +16,10 @@ const KEY_STEP = 32;
 // recentre), so their 'moveend' is reported like a drag's. MapLibre copies
 // event data onto the move's events.
 const PICKER_MOVE = 'pickerMove';
-// The browser's own limit on finding the position once allowed, and ours
-// for the whole ask (including a permission prompt nobody answers).
-const LOCATE_TIMEOUT_MS = 10_000;
+// Our backstop for the whole ask (including a permission prompt nobody
+// answers). The reading itself is lib/currentPosition.ts's getFreshPosition,
+// with its own timeout.
 const LOCATE_GIVE_UP_MS = 15_000;
-// GeolocationPositionError.PERMISSION_DENIED.
-const PERMISSION_DENIED = 1;
 // A second tap this soon and this close is the other half of a double tap.
 const DOUBLE_TAP_MS = 500;
 const DOUBLE_TAP_PX = 10;
@@ -53,6 +52,8 @@ export function LocationPicker({
   onChange,
   pinColor,
   style,
+  showFallbackLocate = true,
+  controlsTop = 8,
 }: LocationPickerProps) {
   const colors = useColors();
   const { t } = useLanguage();
@@ -202,13 +203,8 @@ export function LocationPicker({
     };
   }, []);
 
-  const useWhereIAm = () => {
+  const useWhereIAm = async () => {
     setLocProblem(null);
-    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
-    if (!geo) {
-      setLocProblem('notFound');
-      return;
-    }
     setLocating(true);
     stopWaiting();
     giveUp.current = setTimeout(() => {
@@ -217,25 +213,21 @@ export function LocationPicker({
       setLocating(false);
       setLocProblem('notFound');
     }, LOCATE_GIVE_UP_MS);
-    geo.getCurrentPosition(
-      (pos) => {
-        if (!mounted.current) return;
-        stopWaiting();
-        setLocating(false);
-        // Even after the backstop gave up: an answer is still the person's spot.
-        setLocProblem(null);
-        commitRef.current({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-      },
-      (err) => {
-        if (!mounted.current) return;
-        stopWaiting();
-        setLocating(false);
-        // Only a refusal is fixed from the address bar; unavailable or timed
-        // out just needs another go.
-        setLocProblem(err?.code === PERMISSION_DENIED ? 'off' : 'notFound');
-      },
-      { enableHighAccuracy: true, timeout: LOCATE_TIMEOUT_MS },
-    );
+    // SYC-871: the same lookup as the Spot screen's button: a new reading,
+    // never a cached one. The tap is the person asking, so the browser may ask.
+    const answer = await getFreshPosition({ webMayAsk: true });
+    if (!mounted.current) return;
+    stopWaiting();
+    setLocating(false);
+    if (answer.kind === 'ok') {
+      // Even after the backstop gave up: an answer is still the person's spot.
+      setLocProblem(null);
+      commitRef.current(answer.coords);
+      return;
+    }
+    // Only a refusal is fixed from the address bar; unavailable or timed
+    // out just needs another go.
+    setLocProblem(answer.kind === 'off' ? 'off' : 'notFound');
   };
 
   const zoomButton = (name: 'plus' | 'minus', delta: number, label: string) => (
@@ -274,7 +266,7 @@ export function LocationPicker({
               style={[styles.pin, webOnly.noPointer]}
             />
           </View>
-          <View style={styles.zoomControls}>
+          <View style={[styles.zoomControls, { top: controlsTop }]}>
             {zoomButton('plus', 1, t('mapZoomIn'))}
             {zoomButton('minus', -1, t('mapZoomOut'))}
           </View>
@@ -284,16 +276,18 @@ export function LocationPicker({
           <Text style={[styles.failureText, { color: colors.cardForeground }]}>
             {t(failed === 'no-webgl' ? 'mapNoWebgl' : 'mapLoadFailed')}
           </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            onPress={useWhereIAm}
-            disabled={locating}
-            iconLeft={<Feather name="crosshair" size={14} color={colors.secondaryForeground} />}
-          >
-            {locating ? t('locating') : t('claimUseHere')}
-          </Button>
-          {locProblem && (
+          {showFallbackLocate && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={useWhereIAm}
+              disabled={locating}
+              iconLeft={<Feather name="crosshair" size={14} color={colors.secondaryForeground} />}
+            >
+              {locating ? t('locating') : t('claimUseHere')}
+            </Button>
+          )}
+          {showFallbackLocate && locProblem && (
             <Text style={[styles.failureText, { color: colors.mutedForeground }]}>
               {t(locProblem === 'off' ? 'mapLocOffWeb' : 'mapLocNotFound')}
             </Text>

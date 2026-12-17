@@ -11,6 +11,12 @@ export interface LocationPickerProps {
   onChange: (coords: { latitude: number; longitude: number }) => void;
   pinColor?: string;
   style?: object;
+  /** Website only: the picker's own "Use where I am now", shown when the map
+   * can't load. Default true; a screen with its own button passes false. */
+  showFallbackLocate?: boolean;
+  /** Website only: how far down the zoom buttons sit, so a button of the
+   * screen's own can have the corner. Default 8. */
+  controlsTop?: number;
 }
 
 /**

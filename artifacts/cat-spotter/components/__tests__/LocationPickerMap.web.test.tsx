@@ -23,6 +23,8 @@ import {
 vi.mock('maplibre-gl', async () => (await import('../map/__mocks__/maplibreFake')).maplibreModule);
 vi.mock('pmtiles', async () => (await import('../map/__mocks__/maplibreFake')).pmtilesModule);
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+// The web picker reads positions through lib/currentPosition, which imports this.
+vi.mock('expo-location', () => ({}));
 vi.mock('@/hooks/useColors', () => ({
   useColors: () => new Proxy({}, { get: () => '#123456' }),
 }));
@@ -334,6 +336,7 @@ describe('SYC-705: no WebGL keeps the picker usable', () => {
     try {
       fireEvent.click(button);
       expect(screen.getByRole('button', { name: 't:locating' })).toBeTruthy();
+      await act(async () => {});
       act(() => {
         vi.advanceTimersByTime(14_999);
       });
@@ -343,9 +346,10 @@ describe('SYC-705: no WebGL keeps the picker usable', () => {
       });
       expect(screen.getByText('t:mapLocNotFound')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 't:claimUseHere' }));
+      await act(async () => {});
       expect(ask).toHaveBeenCalledTimes(2);
-      // The browser's own timeout is asked for too.
-      expect(ask.mock.calls[0]![2]).toMatchObject({ timeout: 10000 });
+      // SYC-871: a new reading, never a cached one, and the browser's own timeout too.
+      expect(ask.mock.calls[0]![2]).toMatchObject({ enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
     } finally {
       vi.useRealTimers();
     }
@@ -364,13 +368,14 @@ describe('SYC-705: no WebGL keeps the picker usable', () => {
     vi.useFakeTimers();
     try {
       fireEvent.click(button);
+      await act(async () => {});
       act(() => {
         vi.advanceTimersByTime(15_000);
       });
     } finally {
       vi.useRealTimers();
     }
-    act(() => {
+    await act(async () => {
       answer({ coords: { latitude: 37.441, longitude: 24.946 } } as GeolocationPosition);
     });
     expect(onChange).toHaveBeenCalledWith({ latitude: 37.441, longitude: 24.946 });
@@ -386,5 +391,24 @@ describe('SYC-705: no WebGL keeps the picker usable', () => {
     expect(await screen.findByText('t:mapLocNotFound')).toBeTruthy();
     expect(screen.queryByText('t:mapLocOffWeb')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('SYC-871: a screen with its own button can hide the picker\'s one', async () => {
+    setWebGLSupported(false);
+    render(<LocationPicker {...START} onChange={() => {}} showFallbackLocate={false} />);
+    expect(await screen.findByText('t:mapNoWebgl')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 't:claimUseHere' })).toBeNull();
+  });
+});
+
+describe('SYC-871: room for a button of the screen\'s own', () => {
+  it('the zoom buttons move down to controlsTop (default 8)', async () => {
+    const { rerender } = render(<LocationPicker {...START} onChange={() => {}} />);
+    await theMap();
+    const zoomTop = () =>
+      getComputedStyle(screen.getByRole('button', { name: 't:mapZoomIn' }).parentElement as HTMLElement).top;
+    expect(zoomTop()).toBe('8px');
+    rerender(<LocationPicker {...START} onChange={() => {}} controlsTop={60} />);
+    expect(zoomTop()).toBe('60px');
   });
 });
