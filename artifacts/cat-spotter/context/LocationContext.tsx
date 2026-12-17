@@ -10,7 +10,7 @@ import React, {
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import { positionTime } from '@/lib/currentPosition';
+import { nativeLocationIsOff, positionTime } from '@/lib/currentPosition';
 import { useDevice } from '@/context/DeviceContext';
 import {
   getLocationPermission,
@@ -28,6 +28,18 @@ export interface Coords {
   longitude: number;
 }
 
+/**
+ * How an ask ended, for a caller that needs more than the coordinates:
+ * `fresh` = a new reading (with its time, null if unknown), `remembered` = only
+ * the phone's remembered position, `refused` = permission refused, or location
+ * services off (Android's "turn on location" box refused), `none` = nothing.
+ */
+export type AskOutcome =
+  | { kind: 'fresh'; coords: Coords; at: number | null }
+  | { kind: 'remembered' }
+  | { kind: 'refused' }
+  | { kind: 'none' };
+
 interface LocationContextValue {
   permission: LocationPermission;
   coords: Coords | null;
@@ -40,8 +52,9 @@ interface LocationContextValue {
   choice: LocationChoice;
   /** False until the first permission read has finished; never goes back. */
   checked: boolean;
-  /** The single way to bring up the phone's / browser's location box. */
-  askAndLocate(): Promise<Coords | null>;
+  /** The single way to bring up the phone's / browser's location box.
+   * `report` hears how it ended; the answer is the same either way. */
+  askAndLocate(report?: (outcome: AskOutcome) => void): Promise<Coords | null>;
   chooseMap(): void;
 }
 
@@ -90,7 +103,10 @@ async function getWebPosition(): Promise<Fix> {
  * `tapped`: the spotter asked, so Android may show its "turn on location" box;
  * an automatic read never shows it.
  */
-async function readNativePosition(onCached: (f: Fix) => void, tapped: boolean): Promise<Fix | null> {
+async function readNativePosition(
+  onCached: (f: Fix) => void,
+  tapped: boolean,
+): Promise<(Fix & { fresh: boolean }) | null> {
   const lastKnown = await Location.getLastKnownPositionAsync({
     maxAge: CACHED_FIX_MAX_AGE_MS,
   });
@@ -103,8 +119,8 @@ async function readNativePosition(onCached: (f: Fix) => void, tapped: boolean): 
     }),
   ]);
   clearTimeout(timer);
-  if (pos) return toFix(pos);
-  return lastKnown ? toFix(lastKnown) : null;
+  if (pos) return { ...toFix(pos), fresh: true };
+  return lastKnown ? { ...toFix(lastKnown), fresh: false } : null;
 }
 
 /**
@@ -238,13 +254,14 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [sync]);
 
-  const askAndLocate = useCallback(async (): Promise<Coords | null> => {
+  const askAndLocate = useCallback(async (report?: (outcome: AskOutcome) => void): Promise<Coords | null> => {
     ++genRef.current;
     const askGen = ++askGenRef.current;
     const current = () => mounted.current && askGen === askGenRef.current;
     track(1);
     setLastAskFailed(false);
     let pos: Fix | null = null;
+    let outcome: AskOutcome = { kind: 'none' };
     try {
       if (Platform.OS === 'web') {
         // getCurrentPosition is what brings up the browser's box.
@@ -254,6 +271,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         } catch (e) {
           refused = (e as { code?: number } | null)?.code === WEB_DENIED_CODE;
         }
+        // maximumAge 0: a browser's answer is always a new reading.
+        if (pos) outcome = { kind: 'fresh', coords: pos.coords, at: pos.at };
+        else if (refused) outcome = { kind: 'refused' };
         if (pos) {
           await writeLocationChoice(AsyncStorage, 'shared');
           if (current()) {
@@ -269,10 +289,19 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         const request = await Location.requestForegroundPermissionsAsync();
         const perm = mapNativePermission(request);
         if (current()) setPermission(perm);
-        if (perm === 'granted') {
-          pos = await readNativePosition((f) => {
-            if (current()) applyCoords(f);
-          }, true);
+        if (perm !== 'granted') outcome = { kind: 'refused' };
+        else {
+          let read: (Fix & { fresh: boolean }) | null = null;
+          try {
+            read = await readNativePosition((f) => {
+              if (current()) applyCoords(f);
+            }, true);
+          } catch (e) {
+            // Location services off, or Android's "turn on location" box refused.
+            if (await nativeLocationIsOff(e)) outcome = { kind: 'refused' };
+          }
+          pos = read ? { coords: read.coords, at: read.at } : null;
+          if (read) outcome = read.fresh ? { kind: 'fresh', coords: read.coords, at: read.at } : { kind: 'remembered' };
           if (pos) {
             await writeLocationChoice(AsyncStorage, 'shared');
             if (current()) {
@@ -284,12 +313,14 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {
       pos = null;
+      outcome = { kind: 'none' };
     } finally {
       track(-1);
     }
     // Any ask that ends without a fix counts as a failure (timeout, location
     // services off, refusal), as the old hook's `denied` did.
     if (current() && !pos) setLastAskFailed(true);
+    report?.(outcome);
     return pos ? pos.coords : null;
   }, [applyChoice, applyCoords, readPermission, track]);
 

@@ -32,9 +32,23 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+type Outcome =
+  | { kind: 'fresh'; coords: typeof HERE; at: number }
+  | { kind: 'remembered' }
+  | { kind: 'refused' }
+  | { kind: 'none' };
+/** An ask that reports `outcome`, as the provider's askAndLocate does, when it ends. */
+const asking = (outcome: Outcome, gate?: Promise<unknown>) =>
+  async (report?: (o: Outcome) => void) => {
+    await gate;
+    report?.(outcome);
+    return outcome.kind === 'fresh' ? outcome.coords : outcome.kind === 'remembered' ? REMEMBERED : null;
+  };
+
 function setup(over: Partial<Props> = {}) {
   const onFound = vi.fn();
-  const askAndLocate = vi.fn().mockResolvedValue(REMEMBERED);
+  // By default the ask hands back only a remembered position.
+  const askAndLocate = vi.fn<(report?: (o: Outcome) => void) => Promise<unknown>>(asking({ kind: 'remembered' }));
   const base: Props = { photo: photoA, sending: false, pinMoves: 0, permission: 'granted', askAndLocate, onFound };
   const hook = renderHook((p: Props) => useUseHere(p), { initialProps: { ...base, ...over } });
   return { ...hook, onFound, askAndLocate, base };
@@ -55,8 +69,8 @@ describe('the lookup', () => {
     });
     expect(answer).toBe('ok');
     expect(askAndLocate).not.toHaveBeenCalled();
-    expect(getFreshPosition).toHaveBeenCalledWith({ webMayAsk: true });
-    expect(onFound).toHaveBeenCalledWith(HERE);
+    expect(getFreshPosition).toHaveBeenCalledWith({ webMayAsk: true, tapped: true });
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
   });
 
   it('denied for good answers off at once, with no ask and no lookup', async () => {
@@ -72,12 +86,31 @@ describe('the lookup', () => {
   });
 
   it.each(['not-asked', 'denied-can-ask'] as const)(
-    'with permission %s, asks first, then looks up, and never uses what the ask returned',
+    'with permission %s, one ask and one read in all: a fresh position from the ask is used, nothing else is read',
     async (permission) => {
-      const order: string[] = [];
       const { result, onFound, askAndLocate } = setup({ permission });
-      askAndLocate.mockImplementation(async () => {
+      askAndLocate.mockImplementation(asking({ kind: 'fresh', coords: HERE, at: 5 }));
+      let answer;
+      await act(async () => {
+        answer = await result.current();
+      });
+      expect(answer).toBe('ok');
+      expect(askAndLocate).toHaveBeenCalledTimes(1);
+      expect(getFreshPosition).not.toHaveBeenCalled();
+      expect(onFound).toHaveBeenCalledTimes(1);
+      expect(onFound.mock.calls[0][0]).toEqual(HERE);
+    },
+  );
+
+  it.each(['web', 'ios', 'android'])(
+    'on %s, only a remembered position from the ask leads to one fresh read, and that is what is used',
+    async (platform) => {
+      os.current = platform;
+      const order: string[] = [];
+      const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+      askAndLocate.mockImplementation(async (report?: (o: Outcome) => void) => {
         order.push('ask');
+        report?.({ kind: 'remembered' });
         return REMEMBERED;
       });
       getFreshPosition.mockImplementation(async () => {
@@ -88,12 +121,39 @@ describe('the lookup', () => {
         await result.current();
       });
       expect(order).toEqual(['ask', 'fresh']);
+      expect(getFreshPosition).toHaveBeenCalledWith({ webMayAsk: true, tapped: true });
       expect(onFound).toHaveBeenCalledTimes(1);
-      expect(onFound).toHaveBeenCalledWith(HERE);
+      expect(onFound.mock.calls[0][0]).toEqual(HERE);
     },
   );
 
-  it('answers off when the ask ended in a refusal, and moves nothing', async () => {
+  it.each(['web', 'ios', 'android'])('on %s, a refusal in the ask answers off and reads nothing', async (platform) => {
+    os.current = platform;
+    const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+    askAndLocate.mockImplementation(asking({ kind: 'refused' }));
+    let answer;
+    await act(async () => {
+      answer = await result.current();
+    });
+    expect(answer).toBe('off');
+    expect(getFreshPosition).not.toHaveBeenCalled();
+    expect(onFound).not.toHaveBeenCalled();
+  });
+
+  it.each(['web', 'ios', 'android'])('on %s, an ask that found nothing answers notFound and reads nothing', async (platform) => {
+    os.current = platform;
+    const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+    askAndLocate.mockImplementation(asking({ kind: 'none' }));
+    let answer;
+    await act(async () => {
+      answer = await result.current();
+    });
+    expect(answer).toBe('notFound');
+    expect(getFreshPosition).not.toHaveBeenCalled();
+    expect(onFound).not.toHaveBeenCalled();
+  });
+
+  it('answers off when the fresh read finds location off, and moves nothing', async () => {
     getFreshPosition.mockResolvedValue({ kind: 'off' });
     const { result, onFound } = setup({ permission: 'not-asked' });
     let answer;
@@ -216,7 +276,7 @@ describe('an ask nobody answers', () => {
     os.current = 'ios';
     const ask = deferred<unknown>();
     const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
-    askAndLocate.mockReturnValue(ask.promise);
+    askAndLocate.mockImplementation(asking({ kind: 'remembered' }, ask.promise));
     let answer: unknown = 'pending';
     act(() => {
       void result.current().then((a) => (answer = a));
@@ -229,7 +289,7 @@ describe('an ask nobody answers', () => {
       ask.resolve(null);
     });
     expect(answer).toBe('ok');
-    expect(onFound).toHaveBeenCalledWith(HERE);
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
   });
 
   it('an ask answered in time is not cut short, and the lookup keeps its own limit', async () => {
@@ -238,7 +298,7 @@ describe('an ask nobody answers', () => {
     await act(async () => {
       await result.current();
     });
-    expect(onFound).toHaveBeenCalledWith(HERE);
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
@@ -288,7 +348,7 @@ describe('the spotter moves the pin while it looks', () => {
     await act(async () => {
       await result.current();
     });
-    expect(onFound).toHaveBeenCalledWith(HERE);
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
   });
 });
 
@@ -317,6 +377,6 @@ describe('the spotter closes the question while it looks (SYC-871)', () => {
     await act(async () => {
       await result.current();
     });
-    expect(onFound).toHaveBeenCalledWith(HERE);
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
   });
 });

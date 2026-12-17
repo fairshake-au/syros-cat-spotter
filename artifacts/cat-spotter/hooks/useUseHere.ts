@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { Platform } from 'react-native';
 import { getFreshPosition, type Coords } from '@/lib/currentPosition';
 import type { LocationPermission } from '@/lib/locationPermission';
+import type { AskOutcome } from '@/context/LocationContext';
 
 // How long a browser's permission prompt may sit unanswered before we give up.
 // The fresh lookup that follows has its own 15 s.
@@ -19,7 +20,8 @@ interface Input {
   /** Counts lookups the screen dropped (the spotter closed the question that started one). */
   dropped?: number;
   permission: LocationPermission;
-  askAndLocate: () => Promise<unknown>;
+  /** The provider's ask; `report` hears how it ended (context/LocationContext.tsx). */
+  askAndLocate: (report?: (outcome: AskOutcome) => void) => Promise<unknown>;
   /** A fresh position, for the photo that asked. */
   onFound: (coords: Coords) => void;
 }
@@ -27,9 +29,10 @@ interface Input {
 /**
  * SYC-871: what "Use where I am now" does on the Spot screen. Permission
  * denied for good answers `off` at once. If the phone was never asked, or can
- * be asked again, the tap is the spotter asking, so it asks first. Either way
- * the pin comes only from a fresh reading (getFreshPosition): what the ask
- * hands back can be a remembered position and is never used. An answer belongs
+ * be asked again, the tap is the spotter asking, so it asks first. One ask and
+ * one reading in all: a fresh position from the ask is used, a refusal is
+ * `off`, nothing is `notFound`, and only a remembered position from the ask
+ * leads to one fresh reading (getFreshPosition). An answer belongs
  * to the photo it was asked for: if the photo was replaced or discarded, or the
  * spot is being sent, nothing changes (the answer is `ok`, so no message shows).
  */
@@ -53,13 +56,18 @@ export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, 
     if (forPhoto === null || stale()) return 'ok';
     const { permission: before, askAndLocate: ask } = latest.current;
     if (before === 'denied-final') return 'off';
+    let found: Coords | null = null;
     if (before !== 'granted') {
+      let outcome: AskOutcome = { kind: 'none' };
+      const asked = ask((o) => {
+        outcome = o;
+      });
       if (Platform.OS === 'web') {
         // A browser's prompt can go unanswered for good; a phone's box is
         // never timed out while it is up.
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timedOut = await Promise.race([
-          ask().then(
+          asked.then(
             () => false,
             () => false,
           ),
@@ -73,14 +81,21 @@ export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, 
           return 'notFound';
         }
       } else {
-        await ask();
+        await asked.catch(() => null);
       }
       if (stale()) return 'ok';
+      const ended = outcome as AskOutcome;
+      if (ended.kind === 'refused') return 'off';
+      if (ended.kind === 'none') return 'notFound';
+      if (ended.kind === 'fresh') found = ended.coords;
     }
-    const answer = await getFreshPosition({ webMayAsk: true });
-    if (stale()) return 'ok';
-    if (answer.kind !== 'ok') return answer.kind;
-    latest.current.onFound(answer.coords);
+    if (!found) {
+      const answer = await getFreshPosition({ webMayAsk: true, tapped: true });
+      if (stale()) return 'ok';
+      if (answer.kind !== 'ok') return answer.kind;
+      found = answer.coords;
+    }
+    latest.current.onFound(found);
     return 'ok';
   }, []);
 }

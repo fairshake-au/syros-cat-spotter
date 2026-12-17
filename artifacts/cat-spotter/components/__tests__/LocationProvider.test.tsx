@@ -654,3 +654,94 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
     expect(result.current.coordsAt).toBeNull();
   });
 });
+
+describe('askAndLocate reports how it ended (SYC-871: one ask and one read for Use where I am now)', () => {
+  const T = 1_700_000_000_000;
+  async function ask() {
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    const report = vi.fn();
+    let returned: unknown;
+    await act(async () => {
+      returned = await result.current.askAndLocate(report);
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    return { outcome: report.mock.calls[0][0], returned, result };
+  }
+
+  it('native: a new reading is fresh, with its own time', async () => {
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T });
+    const { outcome, returned } = await ask();
+    expect(outcome).toEqual({ kind: 'fresh', coords: FIX.coords, at: T });
+    expect(returned).toEqual(FIX.coords);
+  });
+
+  it('native: only the remembered position (the new reading timed out) is remembered', async () => {
+    h.getLastKnownPositionAsync.mockResolvedValue({ coords: { latitude: 1, longitude: 2 }, timestamp: T });
+    h.getCurrentPositionAsync.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    vi.useFakeTimers();
+    const report = vi.fn();
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current.askAndLocate(report);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+      await done;
+    });
+    expect(report).toHaveBeenCalledWith({ kind: 'remembered' });
+  });
+
+  it('native: a refusal in the phone\'s box is refused', async () => {
+    h.requestForegroundPermissionsAsync.mockResolvedValue(DENIED_FINAL);
+    const { outcome, returned } = await ask();
+    expect(outcome).toEqual({ kind: 'refused' });
+    expect(returned).toBeNull();
+  });
+
+  it('native: Android\'s "turn on location" box refused is refused, not nothing', async () => {
+    h.getCurrentPositionAsync.mockRejectedValue(Object.assign(new Error('x'), { code: 'ERR_LOCATION_SETTINGS_UNSATISFIED' }));
+    const { outcome } = await ask();
+    expect(outcome).toEqual({ kind: 'refused' });
+  });
+
+  it('native: a failed reading with location services on is nothing', async () => {
+    h.getCurrentPositionAsync.mockRejectedValue(new Error('no fix'));
+    const { outcome } = await ask();
+    expect(outcome).toEqual({ kind: 'none' });
+  });
+
+  it('native: a tap may show the "turn on location" box', async () => {
+    await ask();
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: true });
+  });
+
+  describe('web', () => {
+    let getCurrentPosition: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      h.platform = 'web';
+      getCurrentPosition = vi.fn((ok: (p: unknown) => void) => ok(FIX));
+      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+      Object.defineProperty(navigator, 'permissions', {
+        value: { query: async () => ({ state: 'prompt' }) },
+        configurable: true,
+      });
+    });
+
+    it('an answer is a fresh reading (maximumAge 0), timed when it arrived', async () => {
+      const { outcome } = await ask();
+      expect(outcome).toMatchObject({ kind: 'fresh', coords: FIX.coords });
+      expect(typeof outcome.at).toBe('number');
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refusal (code 1) is refused; a timeout is nothing', async () => {
+      getCurrentPosition.mockImplementation((_: unknown, bad: (e: unknown) => void) => bad({ code: 1 }));
+      expect((await ask()).outcome).toEqual({ kind: 'refused' });
+      getCurrentPosition.mockImplementation((_: unknown, bad: (e: unknown) => void) => bad({ code: 3 }));
+      expect((await ask()).outcome).toEqual({ kind: 'none' });
+    });
+  });
+});
