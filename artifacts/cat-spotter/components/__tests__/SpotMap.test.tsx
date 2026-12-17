@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   os: 'web' as string,
   mounts: [] as string[],
   openSettings: vi.fn(),
+  insetsTop: 0,
   registered: 0,
   unregistered: 0,
 }));
@@ -34,7 +35,7 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ top: h.insetsTop, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 vi.mock('@/context/LanguageContext', () => ({
@@ -59,12 +60,13 @@ vi.mock('@/components/LocationPicker', () => ({
     longitude: number;
     onChange: (c: { latitude: number; longitude: number }) => void;
     showFallbackLocate?: boolean;
+    controlsTop?: number;
   }) {
     React.useEffect(() => {
       h.mounts.push(`${p.latitude},${p.longitude}`);
     }, []);
     return (
-      <div data-testid="picker" data-lat={p.latitude} data-lng={p.longitude} data-fallback={String(p.showFallbackLocate)}>
+      <div data-testid="picker" data-lat={p.latitude} data-lng={p.longitude} data-fallback={String(p.showFallbackLocate)} data-controls-top={p.controlsTop}>
         <button data-testid="drag" onClick={() => p.onChange({ latitude: p.latitude + 1, longitude: p.longitude + 1 })} />
       </div>
     );
@@ -103,6 +105,7 @@ const done = () => fireEvent.click(screen.getByText('claimDone'));
 beforeEach(() => {
   h.os = 'web';
   h.mounts.length = 0;
+  h.insetsTop = 0;
   h.registered = 0;
   h.unregistered = 0;
   h.openSettings.mockReset();
@@ -188,6 +191,40 @@ describe('full screen', () => {
     render(<Harness />);
     open();
     expect(screen.getByTestId('mock-modal').textContent).toContain('claimUseHere');
+  });
+
+  it('puts the button in the flow above Done, not on top of it', () => {
+    render(<Harness />);
+    open();
+    const wrap = screen.getByTestId('spot-map-full-use-here');
+    expect(getComputedStyle(wrap).position).not.toBe('absolute');
+    const doneBtn = screen.getByTestId('spot-map-done');
+    expect(wrap.contains(screen.getByTestId('spot-map-use-here'))).toBe(true);
+    expect(wrap.compareDocumentPosition(doneBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts a notice above the button, also in the flow', async () => {
+    render(<Harness onUseHere={async () => 'notFound'} />);
+    open();
+    await act(async () => fireEvent.click(screen.getByText('claimUseHere')));
+    const notice = screen.getByTestId('spot-map-notice');
+    expect(getComputedStyle(notice).position).not.toBe('absolute');
+    expect(notice.compareDocumentPosition(screen.getByTestId('spot-map-full-use-here')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts the zoom buttons at the top edge below the safe area, with no gap for the expand button', () => {
+    h.insetsTop = 47;
+    render(<Harness />);
+    expect(pickers()[0].getAttribute('data-controls-top')).toBe('60');
+    open();
+    expect(pickers()[0].getAttribute('data-controls-top')).toBe('55');
+  });
+
+  it('closing puts keyboard focus back on the expand button', () => {
+    render(<Harness />);
+    open();
+    done();
+    expect(document.activeElement).toBe(screen.getByLabelText('mapFullScreen'));
   });
 
   it('a new start remounts the picker at the new place and stays in full screen', () => {
@@ -285,6 +322,24 @@ describe('Use where I am now', () => {
     render(<Harness onUseHere={async () => 'notFound'} offHelpShown />);
     await act(async () => press());
     expect(screen.getByText('mapLocNotFound')).toBeTruthy();
+  });
+
+  it('a "not found" does not stay on screen once the map has a new start', async () => {
+    const { rerender } = render(<SpotMap latitude={1} longitude={2} onChange={() => {}} onUseHere={async () => 'notFound'} startKey={0} />);
+    await act(async () => fireEvent.click(screen.getByText('claimUseHere')));
+    expect(screen.getByText('mapLocNotFound')).toBeTruthy();
+    rerender(<SpotMap latitude={3} longitude={4} onChange={() => {}} onUseHere={async () => 'notFound'} startKey={1} />);
+    expect(screen.queryByText('mapLocNotFound')).toBeNull();
+  });
+
+  it('a start that arrives while it looks hides that lookup\'s "not found" too', async () => {
+    let finish!: (a: 'notFound') => void;
+    const props = { onChange: () => {}, onUseHere: () => new Promise<'notFound'>((r) => (finish = r)) };
+    const { rerender } = render(<SpotMap latitude={1} longitude={2} {...props} startKey={0} />);
+    act(() => fireEvent.click(screen.getByText('claimUseHere')));
+    rerender(<SpotMap latitude={3} longitude={4} {...props} startKey={1} />);
+    await act(async () => finish('notFound'));
+    expect(screen.queryByText('mapLocNotFound')).toBeNull();
   });
 
   it('a lookup that throws counts as not found, and the button comes back', async () => {

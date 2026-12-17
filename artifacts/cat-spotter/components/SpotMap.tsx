@@ -30,6 +30,7 @@ const ABOVE_CREDIT = Platform.OS === 'web' ? 36 : EDGE;
 // The expand button takes the top right corner; the web zoom buttons go under it.
 const EXPAND_SIZE = 44;
 const CONTROLS_TOP = EDGE + EXPAND_SIZE + EDGE;
+const COLUMN_GAP = spacing[3];
 
 /**
  * SYC-871: the New spot map. The pan-to-pick picker with **Use where I am
@@ -113,7 +114,7 @@ export function SpotMap({
       </View>
     ) : null;
 
-  const picker = (pickerStyle: object | undefined) => (
+  const picker = (pickerStyle: object | undefined, controlsTop: number) => (
     <LocationPicker
       key={startKey}
       latitude={latitude}
@@ -122,7 +123,7 @@ export function SpotMap({
       pinColor={pinColor}
       style={pickerStyle}
       showFallbackLocate={false}
-      controlsTop={CONTROLS_TOP}
+      controlsTop={controlsTop}
     />
   );
 
@@ -133,7 +134,7 @@ export function SpotMap({
         <View style={style} />
       ) : (
         <View>
-          {picker(style)}
+          {picker(style, CONTROLS_TOP)}
           <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
             <Pressable
               accessibilityRole="button"
@@ -151,9 +152,11 @@ export function SpotMap({
       {!expanded && notice}
       {expanded && (
         <Modal visible animationType="fade" onRequestClose={() => setExpanded(false)}>
-          <FullScreen onDone={() => setExpanded(false)} controls={{ notice, useHereButton }}>
-            {picker(styles.fullPicker)}
-          </FullScreen>
+          <FullScreen
+            onDone={() => setExpanded(false)}
+            controls={{ notice, useHereButton }}
+            renderPicker={(top) => picker(styles.fullPicker, top)}
+          />
         </Modal>
       )}
     </View>
@@ -163,11 +166,11 @@ export function SpotMap({
 function FullScreen({
   onDone,
   controls,
-  children,
+  renderPicker,
 }: {
   onDone: () => void;
   controls: { notice: React.ReactNode; useHereButton: React.ReactNode };
-  children: React.ReactNode;
+  renderPicker: (controlsTop: number) => React.ReactNode;
 }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -175,13 +178,17 @@ function FullScreen({
   useEffect(() => registerModalOpen(), []);
   return (
     <View style={styles.full} testID="spot-map-full">
-      {children}
+      {/* No expand button here, so the zoom buttons take the top right corner. */}
+      {renderPicker(insets.top + EDGE)}
       <View
         pointerEvents="box-none"
         style={[styles.fullControls, { paddingBottom: Math.max(insets.bottom, 0) + ABOVE_CREDIT }]}
       >
         {controls.notice}
-        <View style={styles.useHere}>{controls.useHereButton}</View>
+        {/* In the flow, between the notice and Done: nothing overlaps. */}
+        <View style={styles.fullUseHere} testID="spot-map-full-use-here">
+          {controls.useHereButton}
+        </View>
         <Button variant="accent" size="lg" block onPress={onDone} testID="spot-map-done">
           {t('claimDone')}
         </Button>
@@ -205,12 +212,13 @@ const styles = StyleSheet.create({
   useHere: { position: 'absolute', left: EDGE, bottom: ABOVE_CREDIT },
   notice: { gap: spacing[2], padding: spacing[3], borderRadius: 12, marginTop: spacing[2], alignItems: 'flex-start' },
   noticeText: { fontSize: fontSizes.sm, fontFamily: fonts.body, lineHeight: 20 },
+  fullUseHere: { alignSelf: 'flex-start' },
   full: { flex: 1 },
   fullPicker: { flex: 1, borderRadius: 0 },
   fullControls: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
     paddingHorizontal: spacing[4],
-    gap: spacing[3],
+    gap: COLUMN_GAP,
   },
 });
