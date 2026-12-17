@@ -46,13 +46,15 @@ describe('the Spot screen map start', () => {
 
   it('passes the touch to the rule, and re-runs it when a fix, the wait or a touch arrives', () => {
     const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onUseHereFound = ');
+    // SYC-871 (M4): "denied" here is permission refused now, never "the last ask failed".
+    expect(source).toMatch(/const refused = isRefused\(permission\);/);
     expect(effect).toMatch(
-      /mapPin\.offer\(\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{\s*coords: position\?\.coords \?\? null,\s*at: position\?\.at \?\? null,\s*denied,\s*loading: locating,?\s*\},\s*waitedMs: mapWaitedMs,\s*now: Date\.now\(\),\s*ask: locationAsk,\s*\}\),\s*\)/,
+      /mapPin\.offer\(\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{\s*coords: position\?\.coords \?\? null,\s*at: position\?\.at \?\? null,\s*denied: refused,\s*loading: locating,?\s*\},\s*waitedMs: mapWaitedMs,\s*now: Date\.now\(\),\s*ask: locationAsk,\s*\}\),\s*\)/,
     );
     const deps = effect.match(/\}, \[([^\]]*)\]\);/);
     expect(deps, 'the effect has no dependency array').not.toBeNull();
     const names = deps![1].split(',').map((d) => d.trim());
-    for (const dep of ['photo', 'pickSource', 'position', 'denied', 'locating', 'mapWaitedMs', 'mapStart', 'mapTouched', 'locationAsk']) {
+    for (const dep of ['photo', 'pickSource', 'position', 'refused', 'locating', 'mapWaitedMs', 'mapStart', 'mapTouched', 'locationAsk']) {
       expect(names, `the effect does not re-run on ${dep}`).toContain(dep);
     }
   });

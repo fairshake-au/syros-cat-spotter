@@ -12,6 +12,11 @@ export type LocationPermission =
   | 'denied-final'
   | 'not-asked';
 
+/** Permission is refused now (not merely "the last ask found nothing"). */
+export function isRefused(permission: LocationPermission): boolean {
+  return permission === 'denied-final' || permission === 'denied-can-ask';
+}
+
 export function mapNativePermission(r: {
   status: 'granted' | 'denied' | 'undetermined';
   canAskAgain: boolean;

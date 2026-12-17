@@ -40,6 +40,7 @@ import {
   optimizePhotoForUpload,
 } from '@/lib/photoUpload';
 import { useAppLocation } from '@/context/LocationContext';
+import { isRefused } from '@/lib/locationPermission';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
 import { useMapPin } from '@/hooks/useMapPin';
@@ -205,7 +206,6 @@ export default function SpotScreen() {
   const {
     coords,
     coordsAt,
-    denied,
     loading: locating,
     permission,
     choice,
@@ -370,6 +370,9 @@ export default function SpotScreen() {
   const mapPin = useMapPin();
   const { start: mapStart, startKey: mapStartKey, touched: mapTouched, moves: pinMoves, pin: pickedCoords } = mapPin;
   const [mapWaitedMs, setMapWaitedMs] = useState(0);
+  // SYC-871: what cuts the map start's wait short is permission refused now,
+  // not the provider's "denied" (which also means the last ask found nothing).
+  const refused = isRefused(permission);
   // SYC-871: whether "Use where I am now" is looking.
   const [useHereRunning, setUseHereRunning] = useState(false);
   // SYC-871: lookups dropped because the question that started them was closed.
@@ -465,7 +468,7 @@ export default function SpotScreen() {
         phone: {
           coords: position?.coords ?? null,
           at: position?.at ?? null,
-          denied,
+          denied: refused,
           loading: locating,
         },
         waitedMs: mapWaitedMs,
@@ -473,7 +476,7 @@ export default function SpotScreen() {
         ask: locationAsk,
       }),
     );
-  }, [photo, pickSource, position, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk, useHereRunning]);
+  }, [photo, pickSource, position, refused, locating, mapWaitedMs, mapStart, mapTouched, locationAsk, useHereRunning]);
   // SYC-871: "Use where I am now". A good answer is a new start from the phone
   // (even if the pin had been moved, and even off Syros) and the map is
   // re-centred there. Nothing here counts as the spotter moving the pin.
@@ -1891,7 +1894,7 @@ export default function SpotScreen() {
                   source: pickSource ?? 'library',
                   // Allowed: the phone was read for this photo (the provider or its own lookup).
                   looked: permission === 'granted' || lookedThisPhoto,
-                  refused: permission === 'denied-final' || permission === 'denied-can-ask',
+                  refused,
                   choseMap: choseMapThisPhoto,
                   position,
                 })}
