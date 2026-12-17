@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { fonts, fontSizes, radii, spacing, borderWidths } from '@/constants/theme';
@@ -55,6 +55,8 @@ export default function CatalogScreen() {
   const colors = useColors();
   const { t, language } = useLanguage();
   const router = useRouter();
+  // "Spotted" and "First finds" on Home open this screen with ?filter=.
+  const params = useLocalSearchParams<{ filter?: string }>();
   const insets = useSafeAreaInsets();
   const bannerReserve = useBannerAreaReserve();
   const { coords } = useAppLocation();
@@ -86,16 +88,30 @@ export default function CatalogScreen() {
     [profile?.spottedCatIds],
   );
 
+  const spotterCode = profile?.spotterCode ?? undefined;
+
   // Derived, not stored: if the profile goes away the chip disappears and
   // the list falls back to All; when it returns the choice is still there.
-  const applied = effectiveFilter(filter, hasCollectionData);
+  // So a tap from Home on a cold start shows All until the profile arrives,
+  // then the chosen list; if it never arrives, All stays.
+  const applied = effectiveFilter(filter, { hasCollectionData, spotterCode });
+
+  // Tab screens stay mounted and the param sticks, so it is used up once applied;
+  // otherwise a second tap from Home would not change it and nothing would happen.
+  useEffect(() => {
+    if (params.filter === 'spotted' || params.filter === 'firstFinds') {
+      setFilter(params.filter);
+      setSearch('');
+      router.setParams({ filter: undefined });
+    }
+  }, [params.filter]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return cats.filter((c) =>
-      catalogueMatches(c, { query, filter: applied, spottedIds, language }),
+      catalogueMatches(c, { query, filter: applied, spottedIds, language, spotterCode }),
     );
-  }, [cats, search, applied, spottedIds, language]);
+  }, [cats, search, applied, spottedIds, language, spotterCode]);
 
   const emptyKey = catalogueEmptyKey({
     filter: applied,
@@ -129,6 +145,8 @@ export default function CatalogScreen() {
 
   const filters: { key: CatalogueFilter; label: string }[] = [
     { key: 'all', label: t('filterAll') },
+    ...(hasCollectionData ? [{ key: 'spotted' as const, label: t('statSpotted') }] : []),
+    ...(spotterCode ? [{ key: 'firstFinds' as const, label: t('statFirstFinds') }] : []),
     { key: 'nearby', label: t('filterNearMe') },
     { key: 'homed', label: t('filterHasHome') },
     { key: 'noHome', label: t('filterNoHome') },
@@ -265,7 +283,10 @@ export default function CatalogScreen() {
             paddingBottom: insets.bottom + (Platform.OS === 'web' ? 100 : 90),
           }}
         >
-          {filtered.length === 0 && (emptyKey === 'filterNotSpottedAllDone' || emptyKey === 'filterNoHomeEmpty') && (
+          {filtered.length === 0 && (emptyKey === 'filterNotSpottedAllDone' ||
+            emptyKey === 'filterNoHomeEmpty' ||
+            emptyKey === 'filterSpottedEmpty' ||
+            emptyKey === 'filterFirstFindsEmpty') && (
             <View
               style={[styles.mapMessage, { backgroundColor: colors.card }]}
               pointerEvents="none"

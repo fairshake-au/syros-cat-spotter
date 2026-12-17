@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
+  setParams: vi.fn(),
+  params: {} as { filter?: string },
   isOnline: true,
   coords: undefined as { latitude: number; longitude: number } | undefined,
   cats: [] as Array<Record<string, unknown>>,
@@ -27,7 +29,10 @@ vi.mock('@/hooks/useColors', () => ({
   useColors: () =>
     new Proxy({}, { get: (_t, k) => (k === 'primaryFill' ? 'rgb(1, 2, 3)' : '#123456') }),
 }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: h.push }) }));
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push: h.push, setParams: h.setParams }),
+  useLocalSearchParams: () => h.params,
+}));
 vi.mock('@/context/LanguageContext', () => ({
   useLanguage: () => ({ t: (k: string) => k, language: h.language }),
 }));
@@ -81,6 +86,8 @@ const mkCats = (n: number) =>
 
 beforeEach(() => {
   h.push.mockReset();
+  h.setParams.mockReset();
+  h.params = {};
   h.isOnline = true;
   h.coords = undefined;
   h.cats = mkCats(4);
@@ -316,5 +323,124 @@ describe('Cat-alogue area search and the No home filter (SYC-810)', () => {
     fireEvent.click(screen.getByText('filterNoHome'));
     fireEvent.click(screen.getByLabelText('viewMap'));
     expect(screen.getByTestId('map').getAttribute('data-count')).toBe('2');
+  });
+});
+
+describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-869)', () => {
+  const search = (value: string) =>
+    fireEvent.change(screen.getByPlaceholderText('catalogSearchPlaceholder'), { target: { value } });
+
+  beforeEach(() => {
+    h.cats = [
+      { ...mkCats(1)[0]!, id: 1, discovererSpotterCode: 'ABC' },
+      { ...mkCats(1)[0]!, id: 2, discovererSpotterCode: 'XYZ' },
+      // Added by the Syros Cats desk: no code, never a first find.
+      { ...mkCats(1)[0]!, id: 3, discovererSpotterCode: null },
+      { ...mkCats(1)[0]!, id: 4 },
+    ];
+    h.profile = { spottedCatIds: [1, 3], spotterCode: 'ABC' };
+  });
+
+  it('chips come straight after All, in the order Spotted, First finds', () => {
+    render(<CatalogScreen />);
+    const labels = ['filterAll', 'statSpotted', 'statFirstFinds', 'filterNearMe'];
+    const found = labels.map((l) => screen.getByText(l));
+    for (let i = 0; i < found.length - 1; i++) {
+      expect(
+        found[i]!.compareDocumentPosition(found[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('Spotted lists the collection; the list length equals the count', () => {
+    render(<CatalogScreen />);
+    fireEvent.click(screen.getByText('statSpotted'));
+    expect(cardIds()).toEqual(['1', '3']);
+    expect(cardIds().length).toBe((h.profile as { spottedCatIds: number[] }).spottedCatIds.length);
+  });
+
+  it('First finds lists only cats carrying the spotter code; a desk cat never matches', () => {
+    render(<CatalogScreen />);
+    fireEvent.click(screen.getByText('statFirstFinds'));
+    expect(cardIds()).toEqual(['1']);
+  });
+
+  it('no collection data: no Spotted chip; no spotter code: no First finds chip', () => {
+    h.profile = { spotterCode: 'ABC' };
+    const { unmount } = render(<CatalogScreen />);
+    expect(screen.queryByText('statSpotted')).toBeNull();
+    expect(screen.getByText('statFirstFinds')).toBeTruthy();
+    unmount();
+    h.profile = { spottedCatIds: [1] };
+    render(<CatalogScreen />);
+    expect(screen.getByText('statSpotted')).toBeTruthy();
+    expect(screen.queryByText('statFirstFinds')).toBeNull();
+  });
+
+  it('an empty Spotted or First finds list says its own friendly line, in list and map view', () => {
+    h.profile = { spottedCatIds: [], spotterCode: 'NOPE' };
+    render(<CatalogScreen />);
+    fireEvent.click(screen.getByText('statSpotted'));
+    expect(screen.getByText('filterSpottedEmpty')).toBeTruthy();
+    fireEvent.click(screen.getByText('statFirstFinds'));
+    expect(screen.getByText('filterFirstFindsEmpty')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('viewMap'));
+    expect(screen.getByText('filterFirstFindsEmpty')).toBeTruthy();
+    fireEvent.click(screen.getByText('statSpotted'));
+    expect(screen.getByText('filterSpottedEmpty')).toBeTruthy();
+  });
+
+  it('?filter=spotted applies the filter, clears the search box and uses the parameter up', () => {
+    h.params = { filter: 'spotted' };
+    render(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1', '3']);
+    expect(selected('statSpotted')).toBe(true);
+    expect(h.setParams).toHaveBeenCalledWith({ filter: undefined });
+  });
+
+  it('the same parameter sent twice sets the filter both times', () => {
+    const { rerender } = render(<CatalogScreen />);
+    h.params = { filter: 'firstFinds' };
+    rerender(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1']);
+    // The user moves on to All and types a search; Home then sends the same link again.
+    h.params = {};
+    rerender(<CatalogScreen />);
+    fireEvent.click(screen.getByText('filterAll'));
+    search('Cat');
+    expect(cardIds().length).toBe(4);
+    h.params = { filter: 'firstFinds' };
+    rerender(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1']);
+    expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
+    expect(h.setParams).toHaveBeenCalledTimes(2);
+  });
+
+  it('an unknown value shows All and is ignored', () => {
+    h.params = { filter: 'bogus' };
+    render(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1', '2', '3', '4']);
+    expect(selected('filterAll')).toBe(true);
+    expect(h.setParams).not.toHaveBeenCalled();
+  });
+
+  it('cold start: All while the profile loads, then the chosen list appears', () => {
+    h.profile = undefined;
+    h.params = { filter: 'spotted' };
+    const { rerender } = render(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1', '2', '3', '4']);
+    expect(selected('filterAll')).toBe(true);
+    h.profile = { spottedCatIds: [1, 3], spotterCode: 'ABC' };
+    rerender(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1', '3']);
+    expect(selected('statSpotted')).toBe(true);
+  });
+
+  it('if the profile never loads, All stays', () => {
+    h.profile = undefined;
+    h.params = { filter: 'firstFinds' };
+    render(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1', '2', '3', '4']);
+    expect(screen.queryByText('statFirstFinds')).toBeNull();
   });
 });
