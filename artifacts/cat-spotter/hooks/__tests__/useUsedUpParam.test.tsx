@@ -5,7 +5,7 @@
  * clear must wait a tick, or the router is not ready and ignores it.
  */
 import { renderHook } from '@testing-library/react';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUsedUpParam } from '../useUsedUpParam';
 
@@ -90,6 +90,13 @@ describe('useUsedUpParam', () => {
     rerender();
     act(() => vi.runAllTimers());
     expect(apply).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('still clears once when React mounts it twice (StrictMode)', () => {
+    const clear = vi.fn();
+    renderHook(() => useUsedUpParam('spotted', ['spotted'], vi.fn(), clear), { wrapper: StrictMode });
+    act(() => vi.runAllTimers());
     expect(clear).toHaveBeenCalledTimes(1);
   });
 });

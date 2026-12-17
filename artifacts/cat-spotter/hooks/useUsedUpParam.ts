@@ -31,7 +31,10 @@ export function useUsedUpParam(
   }, [value]);
   useEffect(
     () => () => {
-      if (pending.current !== null) clearTimeout(pending.current);
+      if (pending.current === null) return;
+      clearTimeout(pending.current);
+      // Forgotten too, or StrictMode's second mount would think a clear is still due.
+      pending.current = null;
     },
     [],
   );
