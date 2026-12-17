@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -102,12 +102,15 @@ export default function CatalogScreen() {
 
   // Tab screens stay mounted and the param sticks, so it is used up once applied;
   // otherwise a second tap from Home would not change it and nothing would happen.
+  const chipScrollRef = useRef<ScrollView>(null);
   useUsedUpParam(
     params.filter,
     LINK_FILTERS,
     (value) => {
       setFilter(value as CatalogueFilter);
       setSearch('');
+      // The row may have been scrolled along; the chosen chip sits near its start.
+      chipScrollRef.current?.scrollTo({ x: 0, animated: false });
     },
     () => router.setParams({ filter: undefined }),
   );
@@ -243,6 +246,7 @@ export default function CatalogScreen() {
         </View>
 
         <ScrollView
+          ref={chipScrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           // Each chip's tap area is 5px taller than the pill. The padding keeps it

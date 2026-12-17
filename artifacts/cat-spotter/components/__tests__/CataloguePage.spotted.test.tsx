@@ -19,7 +19,33 @@ const h = vi.hoisted(() => ({
   loadFailed: false,
   language: 'en' as 'en' | 'el' | 'fr',
   retry: vi.fn(async () => {}),
+  scrolled: vi.fn(),
 }));
+
+// The filter chips' ScrollView: record each scrollTo on its element (react-native-web sets it per instance).
+vi.mock('react-native', async (orig) => {
+  const rn = await orig<typeof import('react-native')>();
+  const Real = rn.ScrollView as unknown as React.ComponentType<Record<string, unknown>>;
+  const Spy = React.forwardRef<unknown, Record<string, unknown>>((props, ref) => (
+    <Real
+      {...props}
+      ref={(node: unknown) => {
+        const el = node as { scrollTo?: (...a: unknown[]) => void; spied?: boolean } | null;
+        if (el && el.scrollTo && !el.spied) {
+          el.spied = true;
+          const real = el.scrollTo;
+          el.scrollTo = (...a: unknown[]) => {
+            h.scrolled(...a);
+            return real(...a);
+          };
+        }
+        if (typeof ref === 'function') ref(node);
+        else if (ref) (ref as { current: unknown }).current = node;
+      }}
+    />
+  ));
+  return { ...rn, ScrollView: Spy };
+});
 
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
@@ -94,6 +120,7 @@ beforeEach(() => {
   h.profile = undefined;
   h.loadFailed = false;
   h.retry.mockClear();
+  h.scrolled.mockClear();
   h.language = 'en';
 });
 afterEach(cleanup);
@@ -433,6 +460,12 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     expect(selected('filterAll')).toBe(true);
     expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
     await waitFor(() => expect(h.setParams).toHaveBeenCalledWith({ filter: undefined }));
+  });
+
+  it('applying the parameter scrolls the chip row back to its start, so the chosen chip shows', () => {
+    h.params = { filter: 'firstFinds' };
+    render(<CatalogScreen />);
+    expect(h.scrolled).toHaveBeenCalledWith({ x: 0, animated: false });
   });
 
   it('an unknown value shows All and is ignored', () => {
