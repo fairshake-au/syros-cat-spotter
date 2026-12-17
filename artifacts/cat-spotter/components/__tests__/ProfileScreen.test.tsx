@@ -4,7 +4,7 @@
  * §8). Unknown is never shown as zero; the reminder only when keep-safe is off.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -200,11 +200,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Profile tabs (SYC-628)', () => {
-  it('?tab=badges opens the Badges tab and is used up, so a second visit works too', () => {
+  it('?tab=badges opens the Badges tab and is used up a tick later, so a second visit works too', async () => {
     h.params = { tab: 'badges' };
     const { rerender } = render(<ProfileScreen />);
     expect(screen.getByTestId('badge-row-first_sighting')).toBeTruthy();
-    expect(h.setParams).toHaveBeenCalledWith({ tab: undefined });
+    // Not in the same tick: on a cold web load the router ignores that (SYC-869).
+    expect(h.setParams).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledWith({ tab: undefined }));
     rerender(<ProfileScreen />); // the param is now gone
     fireEvent.click(screen.getByTestId('profile-tab-me'));
     expect(screen.queryByTestId('badge-row-first_sighting')).toBeNull();
@@ -212,7 +214,7 @@ describe('Profile tabs (SYC-628)', () => {
     h.params = { tab: 'badges' };
     rerender(<ProfileScreen />);
     expect(screen.getByTestId('badge-row-first_sighting')).toBeTruthy();
-    expect(h.setParams).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledTimes(2));
   });
 
   it('opens on Me with Home’s three counts and the first-finds caption tucked under them', () => {

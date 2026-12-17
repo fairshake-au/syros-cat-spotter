@@ -5,7 +5,7 @@
  * kind message shows when every cat is spotted. Unknown is not zero.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -390,19 +390,22 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     expect(screen.getByText('filterSpottedEmpty')).toBeTruthy();
   });
 
-  it('?filter=spotted applies the filter, clears the search box and uses the parameter up', () => {
+  it('?filter=spotted applies the filter, clears the search box and uses the parameter up a tick later', async () => {
     h.params = { filter: 'spotted' };
     render(<CatalogScreen />);
     expect(cardIds()).toEqual(['1', '3']);
     expect(selected('statSpotted')).toBe(true);
-    expect(h.setParams).toHaveBeenCalledWith({ filter: undefined });
+    // Not in the same tick: on a cold web load the router ignores that (SYC-869).
+    expect(h.setParams).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledWith({ filter: undefined }));
   });
 
-  it('the same parameter sent twice sets the filter both times', () => {
+  it('the same parameter sent twice sets the filter both times', async () => {
     const { rerender } = render(<CatalogScreen />);
     h.params = { filter: 'firstFinds' };
     rerender(<CatalogScreen />);
     expect(cardIds()).toEqual(['1']);
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledTimes(1));
     // The user moves on to All and types a search; Home then sends the same link again.
     h.params = {};
     rerender(<CatalogScreen />);
@@ -413,10 +416,10 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     rerender(<CatalogScreen />);
     expect(cardIds()).toEqual(['1']);
     expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
-    expect(h.setParams).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledTimes(2));
   });
 
-  it('?filter=all puts the list back on All, clears the search box and uses the parameter up', () => {
+  it('?filter=all puts the list back on All, clears the search box and uses the parameter up', async () => {
     h.params = { filter: 'firstFinds' };
     const { rerender } = render(<CatalogScreen />);
     expect(cardIds()).toEqual(['1']);
@@ -429,7 +432,7 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     expect(cardIds().length).toBe(4);
     expect(selected('filterAll')).toBe(true);
     expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
-    expect(h.setParams).toHaveBeenCalledWith({ filter: undefined });
+    await waitFor(() => expect(h.setParams).toHaveBeenCalledWith({ filter: undefined }));
   });
 
   it('an unknown value shows All and is ignored', () => {

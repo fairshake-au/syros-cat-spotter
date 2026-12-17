@@ -16,6 +16,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useDevice } from '@/context/DeviceContext';
 import { useOffline } from '@/context/OfflineContext';
 import { useKeepSafeState } from '@/hooks/useKeepSafeState';
+import { useUsedUpParam } from '@/hooks/useUsedUpParam';
 import { useHeldEmail } from '@/lib/heldEmail';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Button } from '@/components/purropolis';
@@ -34,6 +35,9 @@ import { homeHeroState } from '@/lib/spotted';
  * three tabs (Me, Badges, Spotters). Settings moved to their own screen,
  * app/settings.tsx, behind the labelled button in the header.
  */
+/** The `?tab=` values a link may send (the Me tab is the default). */
+const LINK_TABS = ['badges', 'spotters'] as const;
+
 export default function ProfileScreen() {
   const colors = useColors();
   const { t, language } = useLanguage();
@@ -47,12 +51,12 @@ export default function ProfileScreen() {
   );
   // Tab screens stay mounted and the param sticks, so it is used up once applied;
   // otherwise a second "See all my badges" would not change it and nothing would happen.
-  useEffect(() => {
-    if (params.tab === 'badges' || params.tab === 'spotters') {
-      setTab(params.tab);
-      router.setParams({ tab: undefined });
-    }
-  }, [params.tab]);
+  useUsedUpParam(
+    params.tab,
+    LINK_TABS,
+    (value) => setTab(value as ProfileTab),
+    () => router.setParams({ tab: undefined }),
+  );
   // The tabs scroll with the header, so a new tab starts at the top: "See all"
   // sits at the bottom of Me and would otherwise land mid-list (review #1).
   const scrollRef = useRef<ScrollView>(null);

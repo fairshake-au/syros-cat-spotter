@@ -21,6 +21,7 @@ import { useDevice } from '@/context/DeviceContext';
 import { useOffline } from '@/context/OfflineContext';
 import { useAppLocation } from '@/context/LocationContext';
 import { useCatsWithCache } from '@/hooks/useCatsWithCache';
+import { useUsedUpParam } from '@/hooks/useUsedUpParam';
 import { LoadFailed } from '@/components/LoadFailed';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { CatCard } from '@/components/CatCard';
@@ -45,6 +46,9 @@ import { decorative, spokenText } from '@/lib/a11yText';
 
 /** How long the search box must be still before the map refits (SYC-573). */
 export const MAP_SEARCH_SETTLE_MS = 400;
+
+/** The `?filter=` values a link from Home may send. */
+const LINK_FILTERS = ['all', 'spotted', 'firstFinds'] as const;
 
 // Cat-alog filters (`CatalogueFilter`). The design also shows "Needs vet" /
 // "Desexed" filters, but health status is not modelled on cats yet (tracked
@@ -98,13 +102,15 @@ export default function CatalogScreen() {
 
   // Tab screens stay mounted and the param sticks, so it is used up once applied;
   // otherwise a second tap from Home would not change it and nothing would happen.
-  useEffect(() => {
-    if (params.filter === 'all' || params.filter === 'spotted' || params.filter === 'firstFinds') {
-      setFilter(params.filter);
+  useUsedUpParam(
+    params.filter,
+    LINK_FILTERS,
+    (value) => {
+      setFilter(value as CatalogueFilter);
       setSearch('');
-      router.setParams({ filter: undefined });
-    }
-  }, [params.filter]);
+    },
+    () => router.setParams({ filter: undefined }),
+  );
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
