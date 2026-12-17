@@ -194,6 +194,18 @@ describe('full screen', () => {
     expect(screen.getByTestId('mock-modal').textContent).toContain('claimUseHere');
   });
 
+  it('keeps Use where I am now left of the zoom buttons, and lets its label wrap (M1: Greek and French at 320px)', () => {
+    render(<Harness />);
+    const wrap = screen.getByTestId('spot-map-page-use-here');
+    const style = getComputedStyle(wrap);
+    // The zoom column is 44px wide, 8px in from the right edge; 8px gap before it.
+    expect(style.left).toBe('8px');
+    expect(style.right).toBe('60px');
+    expect(style.alignItems).toBe('flex-start');
+    const label = screen.getByText('claimUseHere');
+    expect(getComputedStyle(label).whiteSpace).not.toBe('nowrap');
+  });
+
   it('puts the button in the flow above Done, not on top of it', () => {
     render(<Harness />);
     open();

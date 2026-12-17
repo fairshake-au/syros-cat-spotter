@@ -34,6 +34,10 @@ const ABOVE_CREDIT = Platform.OS === 'web' ? 36 : EDGE;
 // The expand button takes the top right corner; the web zoom buttons go under it.
 const EXPAND_SIZE = 44;
 const CONTROLS_TOP = EDGE + EXPAND_SIZE + EDGE;
+// The web zoom buttons' column (LocationPicker.web.tsx: 44px wide, 8px in from
+// the right). Use where I am now keeps to the room left of it, so a long label
+// (Greek, French) wraps instead of running under the zoom buttons.
+const ZOOM_COLUMN = 44;
 const COLUMN_GAP = spacing[3];
 
 /**
@@ -109,6 +113,7 @@ export function SpotMap({
       busy={showLooking}
       disabled={showLooking}
       onPress={useHere}
+      wrapLabel
       iconLeft={<Feather name="crosshair" size={16} color={colors.secondaryForeground} />}
       testID="spot-map-use-here"
     >
@@ -168,7 +173,9 @@ export function SpotMap({
             >
               <Feather name="maximize-2" size={18} color={colors.foreground} />
             </Pressable>
-            <View style={styles.useHere}>{useHereButton}</View>
+            <View style={styles.useHere} pointerEvents="box-none" testID="spot-map-page-use-here">
+              {useHereButton}
+            </View>
           </View>
         </View>
       )}
@@ -235,7 +242,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  useHere: { position: 'absolute', left: EDGE, bottom: ABOVE_CREDIT },
+  useHere: {
+    position: 'absolute',
+    left: EDGE,
+    right: EDGE + ZOOM_COLUMN + EDGE,
+    bottom: ABOVE_CREDIT,
+    alignItems: 'flex-start',
+  },
   notice: { gap: spacing[2], padding: spacing[3], borderRadius: 12, marginTop: spacing[2], alignItems: 'flex-start' },
   noticeText: { fontSize: fontSizes.sm, fontFamily: fonts.body, lineHeight: 20 },
   fullUseHere: { alignSelf: 'flex-start' },
