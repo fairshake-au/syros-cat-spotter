@@ -20,6 +20,18 @@ const h = vi.hoisted(() => ({
   refetch: vi.fn(async () => {}),
 }));
 
+// react-native-web drops accessibilityHint from the DOM, so record what each Pressable was given.
+const pressHints = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock('react-native', async (orig) => {
+  const rn = await orig<typeof import('react-native')>();
+  const Real = rn.Pressable;
+  const Spy = React.forwardRef<unknown, { accessibilityHint?: string }>((props, ref) => {
+    pressHints.push(props.accessibilityHint);
+    return <Real {...(props as object)} ref={ref as never} />;
+  });
+  return { ...rn, Pressable: Spy };
+});
+
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -55,10 +67,11 @@ vi.mock('@/components/CatCard', () => ({
 }));
 vi.mock('@/components/purropolis', async () => {
   const { Button } = await import('@/components/purropolis/Button');
+  const { StatTile } = await import('@/components/purropolis/StatTile');
   return {
     Button,
     Avatar: () => null,
-    StatTile: () => null,
+    StatTile,
     StatTileGroup: ({ children }: { children: React.ReactNode }) => <div data-testid="stat-tiles">{children}</div>,
   };
 });
@@ -73,6 +86,7 @@ const cats = (n: number, distanceKm?: number | null) =>
   Array.from({ length: n }, (_, i) => ({ id: i + 1, distanceKm }));
 
 beforeEach(() => {
+  pressHints.length = 0;
   h.push.mockReset();
   h.isOnline = true;
   h.coords = undefined;
@@ -239,5 +253,38 @@ describe('SYC-508: Home when something fails to load, and before the first spot'
     render(<HomeScreen />);
     expect(screen.getByText('noCats')).toBeTruthy();
     expect(screen.queryByText('loadFailedTitle')).toBeNull();
+  });
+});
+
+describe('SYC-869: the three squares are buttons', () => {
+  const squares: Array<[string, string, string, string]> = [
+    ['statSpotted', 'statSpottedHint', '/cats?filter=spotted', '2'],
+    ['statFirstFinds', 'statFirstFindsHint', '/cats?filter=firstFinds', '1'],
+    ['statBadges', 'statBadgesHint', '/profile?tab=badges', '2'],
+  ];
+
+  it.each(squares)('%s: one spoken label, its hint, and where it goes', (label, hint, to, n) => {
+    h.profile = {
+      catsSpotted: 2,
+      spottedCatIds: [1, 2],
+      totalCats: 19,
+      uniqueCatsDiscovered: 1,
+      badges: [{}, {}],
+    };
+    render(<HomeScreen />);
+    const button = screen.getByLabelText(`${n} ${label}`);
+    expect(button.getAttribute('role')).toBe('button');
+    expect(pressHints).toContain(hint);
+    fireEvent.click(button);
+    expect(h.push).toHaveBeenCalledWith(to);
+  });
+
+  it('they still work while the numbers show a dash', () => {
+    render(<HomeScreen />);
+    for (const [label, , to] of squares) {
+      h.push.mockClear();
+      fireEvent.click(screen.getByLabelText(label));
+      expect(h.push).toHaveBeenCalledWith(to);
+    }
   });
 });

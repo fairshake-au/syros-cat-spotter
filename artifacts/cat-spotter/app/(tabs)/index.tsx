@@ -250,6 +250,8 @@ export default function HomeScreen() {
               <StatTile
                 value={knownSpotted ?? dash}
                 label={t('statSpotted')}
+                onPress={() => router.push('/cats?filter=spotted')}
+                accessibilityHint={t('statSpottedHint')}
                 tone="aegean"
                 style={[styles.tileInner, compactTiles && styles.tileInnerCompact]}
               />
@@ -258,6 +260,8 @@ export default function HomeScreen() {
               <StatTile
                 value={profile?.uniqueCatsDiscovered ?? dash}
                 label={t('statFirstFinds')}
+                onPress={() => router.push('/cats?filter=firstFinds')}
+                accessibilityHint={t('statFirstFindsHint')}
                 tone="sun"
                 style={[styles.tileInner, compactTiles && styles.tileInnerCompact]}
               />
@@ -266,6 +270,8 @@ export default function HomeScreen() {
               <StatTile
                 value={profile?.badges?.length ?? dash}
                 label={t('statBadges')}
+                onPress={() => router.push('/profile?tab=badges')}
+                accessibilityHint={t('statBadgesHint')}
                 tone="bougain"
                 style={[styles.tileInner, compactTiles && styles.tileInnerCompact]}
               />
