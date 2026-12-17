@@ -1,5 +1,5 @@
 ---
-ticket: SYC-869, SYC-870, SYC-871
+ticket: SYC-870
 kind: spec
 title: User-testing fixes for Home, photos and the map
 revision: Draft 1
