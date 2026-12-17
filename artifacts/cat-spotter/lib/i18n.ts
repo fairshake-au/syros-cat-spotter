@@ -984,6 +984,12 @@ const en: Dict = {
   photoAlreadyLoggedOpen: 'Open that sighting',
   // SYC-166 slice 4: the map starts in Ermoupoli (spec photo-location-from-library.md §8).
   mapStartedInTown: "We've started the map in Ermoupoli. Drag it to where you saw the cat.",
+  // SYC-871: "Did you see the cat here?", asked once before an untouched Ermoupoli pin is sent.
+  placeCheckTitle: 'Did you see the cat here?',
+  placeCheckBody: "We couldn't find where you are, so the pin is in the middle of Ermoupoli.",
+  placeCheckBodyStarted: 'We started the pin in the middle of Ermoupoli.',
+  placeCheckMove: 'Move the pin',
+  placeCheckYes: 'Yes, it was here',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French
@@ -1980,6 +1986,12 @@ const el: Dict = {
   photoAlreadyLoggedOpen: 'Άνοιγμα της θέασης',
   // SYC-166 slice 4: needs native review (SYC-4, SYC-346).
   mapStartedInTown: 'Ξεκινήσαμε τον χάρτη στην Ερμούπολη. Σύρε τον εκεί όπου είδες τη γάτα.',
+  // SYC-871: needs native review (SYC-4, SYC-346).
+  placeCheckTitle: 'Είδες τη γάτα εδώ;',
+  placeCheckBody: 'Δεν βρήκαμε πού βρίσκεσαι, οπότε η καρφίτσα είναι στη μέση της Ερμούπολης.',
+  placeCheckBodyStarted: 'Βάλαμε την καρφίτσα στη μέση της Ερμούπολης για αρχή.',
+  placeCheckMove: 'Μετακίνησε την καρφίτσα',
+  placeCheckYes: 'Ναι, ήταν εδώ',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French
@@ -2977,6 +2989,12 @@ const fr: Dict = {
   photoAlreadyLoggedOpen: 'Ouvrir cette observation',
   // SYC-166 slice 4: needs native review (SYC-4, SYC-346).
   mapStartedInTown: 'On a démarré la carte à Ermoupoli. Fais-la glisser là où tu as vu le chat.',
+  // SYC-871: needs native review (SYC-4, SYC-346).
+  placeCheckTitle: 'As-tu vu le chat ici ?',
+  placeCheckBody: 'On n’a pas trouvé où tu es, donc l’épingle est au milieu d’Ermoupoli.',
+  placeCheckBodyStarted: 'On a mis l’épingle au milieu d’Ermoupoli pour commencer.',
+  placeCheckMove: 'Déplacer l’épingle',
+  placeCheckYes: 'Oui, c’était ici',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French
