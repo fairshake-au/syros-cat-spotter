@@ -39,7 +39,7 @@ import {
 import {
   optimizePhotoForUpload,
 } from '@/lib/photoUpload';
-import { useAppLocation } from '@/context/LocationContext';
+import { useAppLocation, type AskOutcome } from '@/context/LocationContext';
 import { isRefused } from '@/lib/locationPermission';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
@@ -379,7 +379,18 @@ export default function SpotScreen() {
   const [lookupsDropped, setLookupsDropped] = useState(0);
   // SYC-871: the newest position with a known time. A photo with no position
   // under a minute old gets a fresh lookup; the answer is tied to the photo.
-  const position = useFreshMapPosition({ photo, permission, coords, coordsAt });
+  // Re-review 3: whether a lookup or ask for this photo came back off (refused,
+  // or location services off), for what "Did you see the cat here?" says.
+  const [offThisPhoto, setOffThisPhoto] = useState(false);
+  const photoNowRef = React.useRef(photo);
+  photoNowRef.current = photo;
+  const markOff = React.useCallback((forPhoto: object | null) => {
+    if (forPhoto !== null && photoNowRef.current === forPhoto) setOffThisPhoto(true);
+  }, []);
+  const reportOff = (forPhoto: object | null) => (outcome: AskOutcome) => {
+    if (outcome.kind === 'refused') markOff(forPhoto);
+  };
+  const position = useFreshMapPosition({ photo, permission, coords, coordsAt, onOff: markOff });
   // SYC-524: whether the spotter answered the location card (either button,
   // or the small link) for this photo. Reset in resetMapStart.
   const [answeredThisPhoto, setAnsweredThisPhoto] = useState(false);
@@ -432,11 +443,11 @@ export default function SpotScreen() {
     if (!shouldAutoAsk(rawLocationAsk, photo, autoAskedPhotoRef.current)) return;
     autoAskedPhotoRef.current = photo;
     setAnsweredThisPhoto(true);
-    trackAsk('auto', askAndLocate());
+    trackAsk('auto', askAndLocate(reportOff(photo)));
   }, [photo, rawLocationAsk, askAndLocate, trackAsk]);
   const onUseWhereIAm = () => {
     setAnsweredThisPhoto(true);
-    trackAsk('card', askAndLocate());
+    trackAsk('card', askAndLocate(reportOff(photo)));
   };
   const onPutPinOnMap = () => {
     // A running ask is left to finish: a late fix still moves an unmoved map
@@ -506,8 +517,11 @@ export default function SpotScreen() {
     useHereActiveRef.current = id;
     sheetRunRef.current = fromSheet ? id : null;
     setUseHereRunning(true);
+    const forPhoto = photo;
     try {
-      return await lookUpHere();
+      const answer = await lookUpHere();
+      if (answer === 'off') markOff(forPhoto);
+      return answer;
     } finally {
       if (sheetRunRef.current === id) sheetRunRef.current = null;
       if (useHereActiveRef.current === id) {
@@ -542,6 +556,7 @@ export default function SpotScreen() {
     setAnsweredThisPhoto(false);
     setLookedThisPhoto(false);
     setChoseMapThisPhoto(false);
+    setOffThisPhoto(false);
     askTokenRef.current += 1;
     setAskFrom(null);
   };
@@ -1900,6 +1915,7 @@ export default function SpotScreen() {
                   source: pickSource ?? 'library',
                   permission,
                   lookedThisPhoto,
+                  offThisPhoto,
                   choseMap: choseMapThisPhoto,
                   position,
                 })}

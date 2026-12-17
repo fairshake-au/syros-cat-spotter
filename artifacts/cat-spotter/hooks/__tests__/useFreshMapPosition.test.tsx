@@ -268,3 +268,31 @@ describe('the screen going to the background and back during a lookup', () => {
     expect(result.current).toBeNull();
   });
 });
+
+describe('a lookup that finds location off (re-review 3: Android with location services off)', () => {
+  it('says so for its photo', async () => {
+    getFreshPosition.mockResolvedValue({ kind: 'off' });
+    const onOff = vi.fn();
+    const { result } = setup({ onOff });
+    await act(async () => {});
+    expect(onOff).toHaveBeenCalledTimes(1);
+    expect(onOff).toHaveBeenCalledWith(photoA);
+    expect(result.current).toBeNull();
+  });
+
+  it('says nothing for notFound, or for a photo that was replaced meanwhile', async () => {
+    const onOff = vi.fn();
+    getFreshPosition.mockResolvedValue({ kind: 'notFound' });
+    setup({ onOff });
+    await act(async () => {});
+    expect(onOff).not.toHaveBeenCalled();
+    const lookup = pending();
+    getFreshPosition.mockReturnValue(lookup.promise);
+    const { rerender } = setup({ onOff });
+    rerender({ ...base, onOff, photo: photoB });
+    await act(async () => {
+      lookup.resolve({ kind: 'off' });
+    });
+    expect(onOff).not.toHaveBeenCalledWith(photoA);
+  });
+});

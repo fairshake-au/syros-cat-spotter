@@ -561,6 +561,11 @@ describe('placeCheckWording (SYC-871: what "Did you see the cat here?" says, by 
     expect(placeCheckWording({ ...base, permission, lookedThisPhoto: true })).toBe('started');
   });
 
+  it('allowed, but a lookup for this photo came back off (Android with location services off): we started the pin', () => {
+    expect(placeCheckWording({ ...base, offThisPhoto: true })).toBe('started');
+    expect(placeCheckWording({ ...base, permission: 'not-asked', lookedThisPhoto: true, offThisPhoto: true })).toBe('started');
+  });
+
   it('the live view counts like the camera', () => {
     expect(placeCheckWording({ ...base, source: 'live' })).toBe('notFound');
   });

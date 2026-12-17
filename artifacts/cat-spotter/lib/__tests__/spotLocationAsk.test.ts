@@ -62,9 +62,9 @@ describe('the Spot screen location card', () => {
     const auto = effects().find((e) => /shouldAutoAsk\(/.test(e.body));
     expect(auto, 'no effect calls shouldAutoAsk').toBeDefined();
     expect(auto!.body).toMatch(/shouldAutoAsk\(rawLocationAsk, photo, autoAskedPhotoRef\.current\)/);
-    expect(auto!.body).toMatch(/askAndLocate\(\)/);
     // F4: tracked as the automatic ask, so the map holds while the phone's box is up.
-    expect(auto!.body).toMatch(/trackAsk\('auto', askAndLocate\(\)\)/);
+    // Re-review 3: a refusal is remembered for this photo.
+    expect(auto!.body).toMatch(/trackAsk\('auto', askAndLocate\(reportOff\(photo\)\)\)/);
     expect(auto!.body).toMatch(/autoAskedPhotoRef\.current = photo/);
     expect(auto!.body).toMatch(/setAnsweredThisPhoto\(true\)/);
     expect(auto!.deps).toContain('photo');
@@ -105,7 +105,7 @@ describe('the Spot screen location card', () => {
     );
     expect(where).not.toMatch(/locationAsk === 'link'/);
     // Only the card asks from here now.
-    expect(between('const onUseWhereIAm = ', 'const onPutPinOnMap = ')).toMatch(/trackAsk\('card', askAndLocate\(\)\)/);
+    expect(between('const onUseWhereIAm = ', 'const onPutPinOnMap = ')).toMatch(/trackAsk\('card', askAndLocate\(reportOff\(photo\)\)\)/);
   });
 
   it('tells the map start what the screen shows', () => {
@@ -120,7 +120,7 @@ describe('the Spot screen location card', () => {
   it('both card buttons answer for this photo; only the map one remembers the map', () => {
     const use = between('const onUseWhereIAm = ', 'const onPutPinOnMap = ');
     expect(use).toMatch(/setAnsweredThisPhoto\(true\)/);
-    expect(use).toMatch(/askAndLocate\(\)/);
+    expect(use).toMatch(/askAndLocate\(reportOff\(photo\)\)/);
     const map = between('const onPutPinOnMap = ', '};');
     expect(map).toMatch(/chooseMap\(\)/);
     expect(map).toMatch(/setAnsweredThisPhoto\(true\)/);

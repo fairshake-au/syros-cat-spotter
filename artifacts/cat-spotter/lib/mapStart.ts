@@ -184,6 +184,9 @@ export interface PlaceWordingInput {
   permission: LocationPermission;
   /** An ask, or "Use where I am now", ran for this photo. */
   lookedThisPhoto: boolean;
+  /** A lookup or ask for this photo came back off: refused, or location
+   * services off (Android) while permission is granted. */
+  offThisPhoto: boolean;
   /** The spotter chose to put the pin on the map themselves, for this photo. */
   choseMap: boolean;
   /** The newest position the phone gave, of any age, if any. */
@@ -202,12 +205,13 @@ export function placeCheckWording({
   source,
   permission,
   lookedThisPhoto,
+  offThisPhoto,
   choseMap,
   position,
 }: PlaceWordingInput): 'notFound' | 'started' {
   const refused = permission === 'denied-final' || permission === 'denied-can-ask';
   const looked = permission === 'granted' || lookedThisPhoto;
-  if (source === 'library' || choseMap || refused || !looked) return 'started';
+  if (source === 'library' || choseMap || refused || offThisPhoto || !looked) return 'started';
   if (position && !isOnSyros(position.coords.latitude, position.coords.longitude)) return 'started';
   return 'notFound';
 }

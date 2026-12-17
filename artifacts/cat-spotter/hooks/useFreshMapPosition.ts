@@ -16,6 +16,9 @@ interface Input {
   /** The shared provider's position and its own time (null = unknown). */
   coords: Coords | null;
   coordsAt: number | null;
+  /** Hears that this photo's lookup found location off (e.g. Android's
+   * location services off while permission is granted). */
+  onOff?: (photo: object) => void;
 }
 
 /**
@@ -29,7 +32,9 @@ interface Input {
  * Returns the newest reading with a known time, from the provider or from this
  * lookup; a reading with an unknown time is not returned.
  */
-export function useFreshMapPosition({ photo, permission, coords, coordsAt }: Input): MapPosition | null {
+export function useFreshMapPosition({ photo, permission, coords, coordsAt, onOff }: Input): MapPosition | null {
+  const onOffRef = useRef(onOff);
+  onOffRef.current = onOff;
   const [lookup, setLookup] = useState<(MapPosition & { photo: object }) | null>(null);
   const photoRef = useRef(photo);
   photoRef.current = photo;
@@ -47,6 +52,7 @@ export function useFreshMapPosition({ photo, permission, coords, coordsAt }: Inp
     void getFreshPosition({ webMayAsk: true }).then((answer) => {
       if (photoRef.current !== photo) return;
       if (answer.kind === 'ok') setLookup({ photo, coords: answer.coords, at: answer.at });
+      else if (answer.kind === 'off') onOffRef.current?.(photo);
     });
   }, [photo, permission]);
 

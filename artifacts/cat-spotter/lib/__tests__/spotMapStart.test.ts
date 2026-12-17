@@ -71,7 +71,7 @@ describe('the Spot screen map start', () => {
   });
 
   it('gets its position from the one hook that looks up a fresh one, tied to the photo', () => {
-    expect(source).toMatch(/useFreshMapPosition\(\{\s*photo,\s*permission,\s*coords,\s*coordsAt\s*\}\)/);
+    expect(source).toMatch(/useFreshMapPosition\(\{\s*photo,\s*permission,\s*coords,\s*coordsAt,/);
     // The screen itself never calls the lookup, so there is one place to get it wrong.
     expect(source).not.toMatch(/getFreshPosition/);
   });
@@ -155,7 +155,7 @@ describe('the Spot screen map start', () => {
     expect(sheet).toMatch(/wording=\{placeCheckWording\(\{/);
     // The screen hands over its real state by name; the rule is placeCheckWording's.
     const args = between('wording={placeCheckWording({', '})}');
-    for (const field of ['permission,', 'lookedThisPhoto,', 'choseMap: choseMapThisPhoto,', 'position,']) {
+    for (const field of ['permission,', 'lookedThisPhoto,', 'offThisPhoto,', 'choseMap: choseMapThisPhoto,', 'position,']) {
       expect(args, field).toContain(field);
     }
     expect(args).not.toMatch(/: (true|false)\b/);
@@ -182,6 +182,14 @@ describe('the Spot screen map start', () => {
     expect(drop).toMatch(/setLookupsDropped\(\(n\) => n \+ 1\)/);
     expect(drop).toMatch(/setUseHereRunning\(false\)/);
     expect(source).toMatch(/<SpotMap[^>]*busy=\{useHereRunning\}/);
+  });
+
+  it('re-review 3: a lookup or ask for this photo that came back off is remembered, and forgotten with the photo', () => {
+    expect(source).toMatch(/useFreshMapPosition\(\{\s*photo,\s*permission,\s*coords,\s*coordsAt,\s*onOff: markOff\s*\}\)/);
+    expect(between('const onUseHere = async', '/** A new photo, a retake')).toMatch(/if \(answer === 'off'\) markOff\(forPhoto\)/);
+    expect(between('const trackAsk = ', 'const onUseWhereIAm = ')).not.toMatch(/markOff/);
+    expect(source).toMatch(/askAndLocate\(reportOff\(photo\)\)/);
+    expect(between('const resetMapStart = ', 'const setFirstPhoto = (')).toMatch(/setOffThisPhoto\(false\)/);
   });
 
   it('SYC-871: New spot uses SpotMap, and no other screen does', () => {
