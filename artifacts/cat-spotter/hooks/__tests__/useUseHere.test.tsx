@@ -291,3 +291,32 @@ describe('the spotter moves the pin while it looks', () => {
     expect(onFound).toHaveBeenCalledWith(HERE);
   });
 });
+
+describe('the spotter closes the question while it looks (SYC-871)', () => {
+  it('a lookup the screen dropped moves nothing and says nothing', async () => {
+    const lookup = deferred<unknown>();
+    getFreshPosition.mockReturnValue(lookup.promise);
+    const { result, rerender, onFound, base } = setup();
+    let answer: unknown;
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current().then((a) => (answer = a));
+    });
+    rerender({ ...base, dropped: 1 });
+    await act(async () => {
+      lookup.resolve({ kind: 'ok', coords: HERE, at: 1 });
+      await pending;
+    });
+    expect(onFound).not.toHaveBeenCalled();
+    expect(answer).toBe('ok');
+  });
+
+  it('a dropped lookup does not stop the next one', async () => {
+    const { result, rerender, onFound, base } = setup({ dropped: 2 });
+    rerender({ ...base, dropped: 2 });
+    await act(async () => {
+      await result.current();
+    });
+    expect(onFound).toHaveBeenCalledWith(HERE);
+  });
+});

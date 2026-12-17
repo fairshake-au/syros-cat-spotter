@@ -122,7 +122,7 @@ describe('the Spot screen map start', () => {
 
   it('SYC-871: the button answers for its photo and for a spot that is not being sent', () => {
     expect(source).toMatch(
-      /const lookUpHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*pinMoves,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
+      /const lookUpHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*pinMoves,\s*dropped: lookupsDropped,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
     );
     expect(source).toMatch(/onUseHere=\{onUseHere\}/);
   });
@@ -139,7 +139,7 @@ describe('the Spot screen map start', () => {
     const run = between('const onUseHere = async', '/** A new photo, a retake');
     expect(run).toMatch(/setUseHereRunning\(true\)/);
     // Only the run that is still current clears it: an old photo's lookup ending late changes nothing.
-    expect(run).toMatch(/finally \{\s*if \(useHereActiveRef\.current === id\) \{\s*useHereActiveRef\.current = null;\s*setUseHereRunning\(false\);/);
+    expect(run).toMatch(/finally \{\s*if \(sheetRunRef\.current === id\) sheetRunRef\.current = null;\s*if \(useHereActiveRef\.current === id\) \{\s*useHereActiveRef\.current = null;\s*setUseHereRunning\(false\);/);
     const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
     expect(effect).toMatch(/if \(useHereRunning && mapStart\) return;/);
     expect(effect).toMatch(/\}, \[[^\]]*useHereRunning[^\]]*\]\);/);
@@ -163,11 +163,23 @@ describe('the Spot screen map start', () => {
     const sheet = between('{placeCheck.open && (', '{/* SYC-42: quiet');
     expect(sheet).toMatch(/<PlaceCheckSheet/);
     expect(sheet).toMatch(/busy=\{useHereRunning\}/);
-    expect(sheet).toMatch(/onUseHere=\{onUseHere\}/);
+    expect(sheet).toMatch(/onUseHere=\{\(\) => onUseHere\(true\)\}/);
     expect(sheet).toMatch(/onYes=\{placeCheck\.yes\}/);
-    expect(sheet).toMatch(/onClose=\{placeCheck\.close\}/);
+    expect(sheet).toMatch(/onClose=\{closePlaceCheck\}/);
     // The spotter placed the pin, or has location off: "we couldn't find you" would be untrue.
     expect(sheet).toMatch(/pinChosenByYou=\{[^}]*locationAsk === 'link'[^}]*'off-native'[^}]*'off-web'/);
+  });
+
+  it('SYC-871: closing the question drops a lookup the question started, and frees the map\'s button', () => {
+    expect(source).toMatch(/dropped: lookupsDropped,/);
+    const drop = between('const dropSheetLookup = ', '/** A new photo, a retake');
+    expect(drop).toMatch(/setLookupsDropped\(\(n\) => n \+ 1\)/);
+    expect(drop).toMatch(/useHereActiveRef\.current = null/);
+    expect(drop).toMatch(/setUseHereRunning\(false\)/);
+    const sheet = between('{placeCheck.open && (', '{/* SYC-42: quiet');
+    expect(sheet).toMatch(/onUseHere=\{\(\) => onUseHere\(true\)\}/);
+    expect(sheet).toMatch(/onClose=\{closePlaceCheck\}/);
+    expect(between('const closePlaceCheck = ', 'return (')).toMatch(/dropSheetLookup\(\);\s*placeCheck\.close\(\)/);
   });
 
   it('SYC-871: New spot uses SpotMap, and no other screen does', () => {

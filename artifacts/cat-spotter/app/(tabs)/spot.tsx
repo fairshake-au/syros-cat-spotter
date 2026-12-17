@@ -380,6 +380,8 @@ export default function SpotScreen() {
   // where I am now" is looking. A move after the tap wins over its answer.
   const [pinMoves, setPinMoves] = useState(0);
   const [useHereRunning, setUseHereRunning] = useState(false);
+  // SYC-871: lookups dropped because the question that started them was closed.
+  const [lookupsDropped, setLookupsDropped] = useState(0);
   // SYC-871: the newest position with a known time. A photo with no position
   // under a minute old gets a fresh lookup; the answer is tied to the photo.
   const position = useFreshMapPosition({ photo, permission, coords, coordsAt });
@@ -493,6 +495,7 @@ export default function SpotScreen() {
     photo,
     sending: submitting || waitChoice !== null,
     pinMoves,
+    dropped: lookupsDropped,
     permission,
     askAndLocate,
     onFound: onUseHereFound,
@@ -503,19 +506,32 @@ export default function SpotScreen() {
   // the new one's start, and its late end clears nothing.
   const useHereActiveRef = React.useRef<number | null>(null);
   const useHereSeqRef = React.useRef(0);
-  const onUseHere = async (): Promise<UseHereAnswer> => {
+  // The run the question's button started, if one is running.
+  const sheetRunRef = React.useRef<number | null>(null);
+  const onUseHere = async (fromSheet = false): Promise<UseHereAnswer> => {
     if (useHereActiveRef.current !== null) return 'ok';
     const id = ++useHereSeqRef.current;
     useHereActiveRef.current = id;
+    sheetRunRef.current = fromSheet ? id : null;
     setUseHereRunning(true);
     try {
       return await lookUpHere();
     } finally {
+      if (sheetRunRef.current === id) sheetRunRef.current = null;
       if (useHereActiveRef.current === id) {
         useHereActiveRef.current = null;
         setUseHereRunning(false);
       }
     }
+  };
+  // Closing the question drops a lookup it started: the pin must not jump while
+  // the spotter places it, and the map's own button is free again at once.
+  const dropSheetLookup = () => {
+    if (sheetRunRef.current === null || sheetRunRef.current !== useHereActiveRef.current) return;
+    sheetRunRef.current = null;
+    useHereActiveRef.current = null;
+    setLookupsDropped((n) => n + 1);
+    setUseHereRunning(false);
   };
   /** A new photo, a retake or a discard: the map starts afresh. */
   const resetMapStart = () => {
@@ -525,6 +541,7 @@ export default function SpotScreen() {
     setPickedCoords(null);
     setUseHereRunning(false);
     useHereActiveRef.current = null;
+    sheetRunRef.current = null;
     // SYC-524: each new photo gets its own answer to the location card.
     setAnsweredThisPhoto(false);
     askTokenRef.current += 1;
@@ -1669,6 +1686,11 @@ export default function SpotScreen() {
     markTouched: () => setMapTouched(true),
   });
 
+  const closePlaceCheck = () => {
+    dropSheetLookup();
+    placeCheck.close();
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + bannerReserve + 8 }]}>
@@ -1878,9 +1900,9 @@ export default function SpotScreen() {
                   locationAsk === 'link' || locationAsk === 'off-native' || locationAsk === 'off-web'
                 }
                 busy={useHereRunning}
-                onUseHere={onUseHere}
+                onUseHere={() => onUseHere(true)}
                 onYes={placeCheck.yes}
-                onClose={placeCheck.close}
+                onClose={closePlaceCheck}
               />
             )}
             {/* SYC-42: quiet, below the main action; reuses this photo and place. */}

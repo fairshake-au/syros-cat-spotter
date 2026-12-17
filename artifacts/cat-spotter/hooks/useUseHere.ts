@@ -16,6 +16,8 @@ interface Input {
   sending: boolean;
   /** Counts the spotter's own moves of the pin (never this lookup's). */
   pinMoves: number;
+  /** Counts lookups the screen dropped (the spotter closed the question that started one). */
+  dropped?: number;
   permission: LocationPermission;
   askAndLocate: () => Promise<unknown>;
   /** A fresh position, for the photo that asked. */
@@ -31,21 +33,23 @@ interface Input {
  * to the photo it was asked for: if the photo was replaced or discarded, or the
  * spot is being sent, nothing changes (the answer is `ok`, so no message shows).
  */
-export function useUseHere({ photo, sending, pinMoves, permission, askAndLocate, onFound }: Input) {
-  const latest = useRef({ photo, sending, pinMoves, permission, askAndLocate, onFound });
-  latest.current = { photo, sending, pinMoves, permission, askAndLocate, onFound };
+export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, askAndLocate, onFound }: Input) {
+  const latest = useRef({ photo, sending, pinMoves, dropped, permission, askAndLocate, onFound });
+  latest.current = { photo, sending, pinMoves, dropped, permission, askAndLocate, onFound };
 
   return useCallback(async (): Promise<UseHereAnswer> => {
     const forPhoto = latest.current.photo;
     const movesAtTap = latest.current.pinMoves;
+    const droppedAtTap = latest.current.dropped;
     let gaveUp = false;
     // Nothing changes if the photo was replaced, the spot is being sent, we gave
-    // up, or the spotter moved the pin since the tap: their move wins.
+    // up, or the spotter moved the pin since the tap (their move wins), or the lookup was dropped.
     const stale = () =>
       gaveUp ||
       latest.current.photo !== forPhoto ||
       latest.current.sending ||
-      latest.current.pinMoves !== movesAtTap;
+      latest.current.pinMoves !== movesAtTap ||
+      latest.current.dropped !== droppedAtTap;
     if (forPhoto === null || stale()) return 'ok';
     const { permission: before, askAndLocate: ask } = latest.current;
     if (before === 'denied-final') return 'off';
