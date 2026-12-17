@@ -374,6 +374,10 @@ export default function SpotScreen() {
   // Ermoupoli start gives way to a late phone fix on Syros.
   const [mapTouched, setMapTouched] = useState(false);
   const [mapWaitedMs, setMapWaitedMs] = useState(0);
+  // SYC-871: how many times the spotter has moved the pin, and whether "Use
+  // where I am now" is looking. A move after the tap wins over its answer.
+  const [pinMoves, setPinMoves] = useState(0);
+  const [useHereRunning, setUseHereRunning] = useState(false);
   // SYC-871: the newest position with a known time. A photo with no position
   // under a minute old gets a fresh lookup; the answer is tied to the photo.
   const position = useFreshMapPosition({ photo, permission, coords, coordsAt });
@@ -445,6 +449,7 @@ export default function SpotScreen() {
   }, [photo]);
   React.useEffect(() => {
     if (!photo || !pickSource) return;
+    if (useHereRunning && mapStart) return;
     const next = nextMapStart(
       mapStart,
       resolveMapStart({
@@ -466,9 +471,11 @@ export default function SpotScreen() {
       setMapStartKey((k) => k + 1);
       setPickedCoords({ latitude: next.coords.latitude, longitude: next.coords.longitude });
     }
-  }, [photo, pickSource, position, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk]);
+  }, [photo, pickSource, position, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk, useHereRunning]);
   const onMapMoved = (next: { latitude: number; longitude: number }) => {
     if (mapStart && isSpotterMove(mapStart.coords, next)) setMapTouched(true);
+    // Counted against where the pin was, so a map re-reporting its own start isn't a move.
+    if (pickedCoords && isSpotterMove(pickedCoords, next)) setPinMoves((n) => n + 1);
     setPickedCoords(next);
   };
   // SYC-871: "Use where I am now". A good answer is a new start from the phone
@@ -480,13 +487,23 @@ export default function SpotScreen() {
     setPickedCoords(here);
     setMapTouched(false);
   };
-  const onUseHere = useUseHere({
+  const lookUpHere = useUseHere({
     photo,
     sending: submitting || waitChoice !== null,
+    pinMoves,
     permission,
     askAndLocate,
     onFound: onUseHereFound,
   });
+  // While it runs, a position the ask brings in must not move the pin first.
+  const onUseHere = async () => {
+    setUseHereRunning(true);
+    try {
+      return await lookUpHere();
+    } finally {
+      setUseHereRunning(false);
+    }
+  };
   /** A new photo, a retake or a discard: the map starts afresh. */
   const resetMapStart = () => {
     setMapStart(null);

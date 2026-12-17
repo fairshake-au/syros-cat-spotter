@@ -114,9 +114,26 @@ describe('the Spot screen map start', () => {
 
   it('SYC-871: the button answers for its photo and for a spot that is not being sent', () => {
     expect(source).toMatch(
-      /const onUseHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
+      /const lookUpHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*pinMoves,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
     );
     expect(source).toMatch(/onUseHere=\{onUseHere\}/);
+  });
+
+  it("SYC-871: the spotter's own moves of the pin are counted, so a move after the tap wins", () => {
+    const moved = between('const onMapMoved = ', 'const resetMapStart = ');
+    expect(moved).toMatch(/isSpotterMove\(pickedCoords, next\)/);
+    expect(moved).toMatch(/setPinMoves\(\(n\) => n \+ 1\)/);
+    const found = between('const onUseHereFound = ', 'const lookUpHere = ');
+    expect(found).not.toMatch(/setPinMoves/);
+  });
+
+  it('SYC-871: while the lookup runs the start effect replaces no existing start', () => {
+    const run = between('const onUseHere = async', '/** A new photo, a retake');
+    expect(run).toMatch(/setUseHereRunning\(true\)/);
+    expect(run).toMatch(/finally \{\s*setUseHereRunning\(false\)/);
+    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
+    expect(effect).toMatch(/if \(useHereRunning && mapStart\) return;/);
+    expect(effect).toMatch(/\}, \[[^\]]*useHereRunning[^\]]*\]\);/);
   });
 
   it('SYC-871: the map says location is off only where the screen does not already', () => {
