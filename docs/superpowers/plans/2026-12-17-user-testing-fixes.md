@@ -3,7 +3,8 @@ ticket: SYC-870
 kind: plan
 title: Build plan for the user-testing fixes
 revision: Draft 1
-stage: draft
+stage: approved
+approved: 2026-12-17T16:32Z
 date: 2026-12-17
 page: https://claude.ai/artifact/AwC7LNg39nR9LZmNhR5hZ6
 source: docs/superpowers/plans/2026-12-17-user-testing-fixes.md
@@ -14,6 +15,8 @@ summary: >
 ---
 
 ## 0. What you are asked to approve
+
+Approved by Samuel on the plan page, 17 Dec 2026, 16:32 UTC.
 
 Nothing to choose here. Approve this and the build starts with the Home squares; the design you approved doesn't change. Sections 1 to 3 say what each pull request delivers. The rest is for the builders.
 
