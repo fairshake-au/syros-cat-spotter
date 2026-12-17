@@ -206,6 +206,15 @@ describe('full screen', () => {
     expect(getComputedStyle(label).whiteSpace).not.toBe('nowrap');
   });
 
+  it('names the full-screen map for screen readers, with the question the page asks above it (M8)', () => {
+    render(<Harness />);
+    open();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-label')).toBe('whereDidYouSeeIt');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.contains(screen.getByTestId('spot-map-done'))).toBe(true);
+  });
+
   it('puts the button in the flow above Done, not on top of it', () => {
     render(<Harness />);
     open();

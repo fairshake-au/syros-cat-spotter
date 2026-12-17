@@ -207,7 +207,8 @@ function FullScreen({
   // Keep the Home Screen nudge from floating over this (SYC-134).
   useEffect(() => registerModalOpen(), []);
   return (
-    <View style={styles.full} testID="spot-map-full">
+    // Named with the question the page asks above the map, for screen readers.
+    <View style={styles.full} testID="spot-map-full" role="dialog" aria-modal aria-label={t('whereDidYouSeeIt')}>
       {/* No expand button here, so the zoom buttons take the top right corner. */}
       {renderPicker(insets.top + EDGE)}
       <View
