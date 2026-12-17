@@ -71,14 +71,12 @@ describe('locationAskView', () => {
 // SYC-524 Task 5 fix F1/F4: while an ask from the card (or the automatic one)
 // waits for the phone, the screen holds at 'card': no pin, no Ermoupoli start.
 describe('effectiveLocationAsk', () => {
-  type A = 'card' | 'link' | 'auto' | null;
+  type A = 'card' | 'auto' | null;
   const rows: [LocationAskView, A, boolean, LocationAskView][] = [
     ['link', 'card', false, 'card'],
     ['none', 'card', false, 'card'],
     ['link', 'card', true, 'link'],
     ['none', 'card', true, 'none'],
-    ['link', 'link', false, 'link'],
-    ['none', 'link', false, 'none'],
     ['link', null, false, 'link'],
     ['none', null, false, 'none'],
     // A refusal beats the hold.

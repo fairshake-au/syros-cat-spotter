@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
@@ -8,7 +8,7 @@ import { Card } from '@/components/purropolis/Card';
 import { fonts, fontSizes, spacing } from '@/constants/theme';
 
 interface Props {
-  view: 'card' | 'link' | 'off-native' | 'off-web';
+  view: 'card' | 'off-native' | 'off-web';
   /** An ask started here is running: "Use where I am" waits, the map stays open. */
   busy: boolean;
   onUse: () => void;
@@ -19,30 +19,13 @@ interface Props {
 /**
  * SYC-524 (spec onboarding-fewer-screens.md §2): what Spot says about location
  * under "Where did you see it?" after a camera photo. 'card' explains first and
- * offers both ways; 'link' is the small "Use where I am" for later photos;
- * 'off-native' / 'off-web' say location is off and the map is the way.
+ * offers both ways; 'off-native' / 'off-web' say location is off and the map
+ * is the way. (SYC-871: the small "Use where I am" link is gone: the map has
+ * its own Use where I am now.)
  */
 export function LocationAskCard({ view, busy, onUse, onMap, onOpenSettings }: Props) {
   const colors = useColors();
   const { t } = useLanguage();
-
-  if (view === 'link') {
-    return (
-      <Pressable
-        onPress={busy ? undefined : onUse}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy, busy }}
-        style={styles.link}
-        testID="location-ask-link"
-      >
-        <Feather name="map-pin" size={14} color={colors.primary} />
-        <Text style={[styles.linkText, { color: colors.primary }]}>
-          {busy ? t('locating') : t('locAskUse')}
-        </Text>
-      </Pressable>
-    );
-  }
 
   if (view === 'off-native' || view === 'off-web') {
     return (
@@ -96,6 +79,4 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, fontSize: fontSizes.md, fontFamily: fonts.bodyBold },
   body: { fontSize: fontSizes.sm, fontFamily: fonts.body, lineHeight: 20 },
   off: { gap: spacing[2], alignItems: 'flex-start' },
-  link: { flexDirection: 'row', alignItems: 'center', gap: spacing[1], alignSelf: 'flex-start' },
-  linkText: { fontSize: fontSizes.sm, fontFamily: fonts.bodyBold },
 });

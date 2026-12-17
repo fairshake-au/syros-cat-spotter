@@ -436,7 +436,7 @@ export default function SpotScreen() {
   }, [photo, rawLocationAsk, askAndLocate, trackAsk]);
   const onUseWhereIAm = () => {
     setAnsweredThisPhoto(true);
-    trackAsk(locationAsk === 'card' ? 'card' : 'link', askAndLocate());
+    trackAsk('card', askAndLocate());
   };
   const onPutPinOnMap = () => {
     // A running ask is left to finish: a late fix still moves an unmoved map
@@ -1685,9 +1685,6 @@ export default function SpotScreen() {
     markTouched: mapPin.markTouched,
   });
 
-  // SYC-871: the map has its own "Use where I am now", so the small link that
-  // did the same job is hidden while the map is on screen.
-  const mapShown = !waitChoice && !!pickedCoords && locationAsk !== 'card';
   const closePlaceCheck = () => {
     dropSheetLookup();
     placeCheck.close();
@@ -1833,13 +1830,13 @@ export default function SpotScreen() {
                   {t(mapStartHintKey(mapStart))}
                 </Text>
               )}
-              {/* SYC-524: the explain-first card, the small link or the
-                  "location is off" line, above the map. */}
+              {/* SYC-524: the explain-first card or the "location is off"
+                  line, above the map. SYC-871: never the small "Use where I
+                  am" link: the map has its own Use where I am now. */}
               {/* Nothing during the automatic ask: the phone's box is the UI. */}
               {!waitChoice &&
                 askFrom !== 'auto' &&
                 (locationAsk === 'card' ||
-                  (locationAsk === 'link' && !mapShown) ||
                   locationAsk === 'off-native' ||
                   locationAsk === 'off-web') && (
                   <LocationAskCard

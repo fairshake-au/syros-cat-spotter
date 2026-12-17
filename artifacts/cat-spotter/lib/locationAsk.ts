@@ -4,9 +4,11 @@ import type { PickSource } from './mapStart';
 
 /**
  * SYC-524: what the Spot screen shows about location after a photo.
- * 'card' = the explain-first card, 'link' = the small "Use where I am" link,
- * 'off-native' / 'off-web' = the "location is off" line, 'auto-ask' = the
- * spotter already agreed, so ask the system straight away.
+ * 'card' = the explain-first card, 'link' = the spotter places the pin (once
+ * the small "Use where I am" link; SYC-871: nothing is shown for it now, the
+ * map has its own Use where I am now), 'off-native' / 'off-web' = the
+ * "location is off" line, 'auto-ask' = the spotter already agreed, so ask the
+ * system straight away.
  */
 export type LocationAskView = 'none' | 'card' | 'link' | 'off-native' | 'off-web' | 'auto-ask';
 
@@ -42,8 +44,8 @@ export function locationAskView({
   return 'card';
 }
 
-/** Where a running ask started: the card, the small link, or the automatic one. */
-export type AskFrom = 'card' | 'link' | 'auto' | null;
+/** Where a running ask started: the card, or the automatic one. */
+export type AskFrom = 'card' | 'auto' | null;
 
 /**
  * What the screen actually treats as shown. While an ask from the card, or the
