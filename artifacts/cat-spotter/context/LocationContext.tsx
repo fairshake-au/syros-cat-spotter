@@ -184,11 +184,19 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     const current = () => mounted.current && gen === genRef.current;
     track(1);
     try {
-      const perm = await readPermission(choiceRef.current);
+      let perm = await readPermission(choiceRef.current);
       // The mount read reports in as soon as the permission is known, even if
       // a newer ask has made this sync stale, and before any GPS wait.
       onPermissionRead?.();
       if (!current()) return;
+      // A reading just made means it was allowed, whatever an older browser's
+      // query still says ("prompt" on Safari), as after askAndLocate's web fix.
+      // Only a browser that says denied is believed over it.
+      if (known && perm !== 'denied-final' && perm !== 'denied-can-ask') {
+        perm = 'granted';
+        applyChoice('shared');
+        void writeLocationChoice(AsyncStorage, 'shared');
+      }
       setPermission(perm);
       if (perm !== 'granted') {
         // 'not-asked' keeps a fix: a browser can still say "prompt" after a

@@ -8,7 +8,7 @@ import {
   shouldAutoAsk,
   type LocationAskView,
 } from '../locationAsk';
-import { resolveMapStart } from '../mapStart';
+import { canCheckForMatches, resolveMapStart } from '../mapStart';
 import type { LocationChoice } from '../locationChoice';
 import type { LocationPermission } from '../locationPermission';
 import type { PickSource } from '../mapStart';
@@ -120,6 +120,31 @@ describe('effectiveLocationAsk', () => {
     expect(effectiveLocationAsk({ raw: 'link', askFrom, hasCoords: false, hasStart: false, holdOver: false })).toBe('card');
     expect(effectiveLocationAsk({ raw: 'link', askFrom, hasCoords: false, hasStart: false, holdOver: true })).toBe('link');
     expect(effectiveLocationAsk({ raw: 'none', askFrom, hasCoords: false, hasStart: false, holdOver: true })).toBe('none');
+  });
+});
+
+// Re-review 1: a map that has a start never hides, whatever the raw view says.
+// On a phone: Settings, "Ask next time", back to the app gives not-asked, so
+// the raw view is the card again (or 'auto-ask' for a spotter who shared).
+describe('effectiveLocationAsk once the map has a start', () => {
+  it.each(['card', 'auto-ask'] as const)('raw %s shows the map, not the card, and Check for matches works', (raw) => {
+    for (const askFrom of [null, 'card', 'auto'] as const) {
+      const view = effectiveLocationAsk({ raw, askFrom, hasCoords: false, hasStart: true });
+      expect(view, String(askFrom)).toBe('none');
+      expect(canCheckForMatches({ status: 'ready', coords: { latitude: 37.44, longitude: 24.94 }, origin: 'town' }, view)).toBe(true);
+    }
+  });
+
+  it('before the first start the card still shows', () => {
+    expect(effectiveLocationAsk({ raw: 'card', askFrom: null, hasCoords: false, hasStart: false })).toBe('card');
+    expect(effectiveLocationAsk({ raw: 'auto-ask', askFrom: null, hasCoords: false, hasStart: false })).toBe('auto-ask');
+  });
+
+  it('the phone path: permission back to not-asked for a photo whose map has a start', () => {
+    for (const choice of [null, 'shared'] as const) {
+      const raw = locationAskView({ source: 'camera', hasPhoto: true, permission: 'not-asked', choice, platform: 'native', answeredThisPhoto: false, checked: true });
+      expect(effectiveLocationAsk({ raw, askFrom: null, hasCoords: false, hasStart: true })).toBe('none');
+    }
   });
 });
 

@@ -54,6 +54,7 @@ vi.mock('@/context/DeviceContext', () => ({
 
 import { LocationProvider, useAppLocation } from '../../context/LocationContext';
 import { LOCATION_CHOICE_KEY } from '@/lib/locationChoice';
+import { locationAskView } from '@/lib/locationAsk';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <LocationProvider>{children}</LocationProvider>
@@ -765,5 +766,58 @@ describe('recheck (SYC-871: allowed in the address bar after a refusal)', () => 
     expect(result.current.coords).toEqual(HERE);
     expect(result.current.coordsAt).toBe(123);
     expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  // Re-review 1: Safari's aA menu set to Ask never hides the page, and Safari
+  // keeps saying "prompt" after the spotter allows the box.
+  it.each([null, 'shared', 'map'] as const)(
+    'web: a reading while the browser still says prompt means granted, shared, and kept (stored choice %s)',
+    async (stored) => {
+      h.platform = 'web';
+      if (stored) h.storage.set(LOCATION_CHOICE_KEY, stored);
+      let state = 'denied';
+      const getCurrentPosition = vi.fn();
+      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+      Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state }) }, configurable: true });
+      const { result } = renderHook(() => useAppLocation(), { wrapper });
+      await settle();
+      expect(result.current.permission).toBe('denied-final');
+      state = 'prompt';
+      const HERE = { latitude: 37.45, longitude: 24.93 };
+      await act(async () => {
+        await result.current.recheck({ coords: HERE, at: 123 });
+      });
+      expect(result.current.permission).toBe('granted');
+      expect(result.current.choice).toBe('shared');
+      expect(h.storage.get(LOCATION_CHOICE_KEY)).toBe('shared');
+      expect(result.current.coords).toEqual(HERE);
+      // So the Spot screen shows neither the explain-first card nor an automatic ask.
+      expect(
+        locationAskView({
+          source: 'camera',
+          hasPhoto: true,
+          permission: result.current.permission,
+          choice: result.current.choice,
+          platform: 'web',
+          answeredThisPhoto: false,
+          checked: true,
+        }),
+      ).toBe('none');
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+    },
+  );
+
+  it('web: a browser that still says denied stays refused, and the reading is not kept', async () => {
+    h.platform = 'web';
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: vi.fn() }, configurable: true });
+    Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: 'denied' }) }, configurable: true });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    await act(async () => {
+      await result.current.recheck({ coords: { latitude: 37.45, longitude: 24.93 }, at: 123 });
+    });
+    expect(result.current.permission).toBe('denied-final');
+    expect(result.current.coords).toBeNull();
+    expect(h.storage.has(LOCATION_CHOICE_KEY)).toBe(false);
   });
 });
