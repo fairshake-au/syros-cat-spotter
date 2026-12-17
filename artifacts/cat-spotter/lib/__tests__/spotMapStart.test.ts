@@ -158,6 +158,7 @@ describe('the Spot screen map start', () => {
   it('SYC-871: closing the question drops a lookup the question started, and frees the map\'s button', () => {
     expect(source).toMatch(/dropped: lookupsDropped,/);
     const drop = between('const dropSheetLookup = ', '/** A new photo, a retake');
+    expect(drop).toMatch(/sheetRunRef\.current !== useHereActiveRef\.current\) return;\s*dropLookup\(\);/);
     expect(drop).toMatch(/setLookupsDropped\(\(n\) => n \+ 1\)/);
     expect(drop).toMatch(/useHereActiveRef\.current = null/);
     expect(drop).toMatch(/setUseHereRunning\(false\)/);
@@ -165,6 +166,16 @@ describe('the Spot screen map start', () => {
     expect(sheet).toMatch(/onUseHere=\{\(\) => onUseHere\(true\)\}/);
     expect(sheet).toMatch(/onClose=\{closePlaceCheck\}/);
     expect(between('const closePlaceCheck = ', 'return (')).toMatch(/dropSheetLookup\(\);\s*placeCheck\.close\(\)/);
+  });
+
+  it('SYC-871 (M6): a send drops a running lookup, and the map shows any lookup still running as busy', () => {
+    // After a failed send the map comes back: its button must not be silently busy.
+    const send = between('const submit = () =>', 'try {');
+    expect(send).toMatch(/setSubmitting\(true\);[\s\S]*dropLookup\(\);/);
+    const drop = between('const dropLookup = ', '/** A new photo, a retake');
+    expect(drop).toMatch(/setLookupsDropped\(\(n\) => n \+ 1\)/);
+    expect(drop).toMatch(/setUseHereRunning\(false\)/);
+    expect(source).toMatch(/<SpotMap[^>]*busy=\{useHereRunning\}/);
   });
 
   it('SYC-871: New spot uses SpotMap, and no other screen does', () => {

@@ -381,6 +381,26 @@ describe('Use where I am now', () => {
     expect(screen.queryByText('mapLocNotFound')).toBeNull();
   });
 
+  it('shows a lookup the screen is running as busy, also after the map was remounted (M6)', async () => {
+    const onUseHere = vi.fn(async () => 'ok' as const);
+    const { rerender, unmount } = render(<Harness onUseHere={onUseHere} busy />);
+    expect(screen.getByText('locating')).toBeTruthy();
+    fireEvent.click(screen.getByText('locating'));
+    expect(onUseHere).not.toHaveBeenCalled();
+    rerender(<Harness onUseHere={onUseHere} busy={false} />);
+    expect(screen.getByText('claimUseHere')).toBeTruthy();
+    unmount();
+    // A fresh mount (the waiting card gave the map back after a failed send).
+    render(<Harness onUseHere={onUseHere} busy />);
+    expect(screen.getByText('locating')).toBeTruthy();
+  });
+
+  it('is busy in full screen too while the screen looks', () => {
+    render(<Harness busy />);
+    open();
+    expect(within(screen.getByTestId('spot-map-full')).getByText('locating')).toBeTruthy();
+  });
+
   it('a lookup that throws counts as not found, and the button comes back', async () => {
     render(<Harness onUseHere={async () => { throw new Error('boom'); }} />);
     await act(async () => press());

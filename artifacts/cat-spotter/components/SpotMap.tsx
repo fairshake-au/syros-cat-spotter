@@ -20,6 +20,9 @@ export interface SpotMapProps extends Pick<LocationPickerProps, 'latitude' | 'lo
   /** A new start for the map: the picker remounts there. A key on the picker,
    * not on this component, so full screen stays open. */
   startKey?: number;
+  /** The screen is running a lookup (this map's, before a remount, or the
+   * question's): the button shows it is looking and takes no tap. */
+  busy?: boolean;
   /** The page already shows "location is off" help, so this map doesn't repeat it there (full screen still does). */
   offHelpShown?: boolean;
 }
@@ -51,6 +54,7 @@ export function SpotMap({
   style,
   startKey = 0,
   offHelpShown = false,
+  busy = false,
 }: SpotMapProps) {
   const colors = useColors();
   const { t } = useLanguage();
@@ -80,7 +84,7 @@ export function SpotMap({
 
   const useHere = async () => {
     // Not state: two taps in one frame both see the old state.
-    if (lookingRef.current) return;
+    if (lookingRef.current || busy) return;
     lookingRef.current = true;
     setLooking(true);
     setFound(null);
@@ -97,17 +101,18 @@ export function SpotMap({
     setFound(answer === 'ok' ? null : { kind: answer, startKey: askedUnder });
   };
 
+  const showLooking = looking || busy;
   const useHereButton = (
     <Button
       variant="secondary"
       size="md"
-      busy={looking}
-      disabled={looking}
+      busy={showLooking}
+      disabled={showLooking}
       onPress={useHere}
       iconLeft={<Feather name="crosshair" size={16} color={colors.secondaryForeground} />}
       testID="spot-map-use-here"
     >
-      {looking ? t('locating') : t('claimUseHere')}
+      {showLooking ? t('locating') : t('claimUseHere')}
     </Button>
   );
 

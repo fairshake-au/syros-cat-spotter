@@ -520,6 +520,12 @@ export default function SpotScreen() {
   // the spotter places it, and the map's own button is free again at once.
   const dropSheetLookup = () => {
     if (sheetRunRef.current === null || sheetRunRef.current !== useHereActiveRef.current) return;
+    dropLookup();
+  };
+  // Drops whatever lookup is running (M6: a send does this, so after a failed
+  // send the map's button is free, never silently busy).
+  const dropLookup = () => {
+    if (useHereActiveRef.current === null) return;
     sheetRunRef.current = null;
     useHereActiveRef.current = null;
     setLookupsDropped((n) => n + 1);
@@ -1051,6 +1057,8 @@ export default function SpotScreen() {
       if (!photo || !finalCoords || !deviceId) return;
       // The busy flag covers the offline branch too.
       setSubmitting(true);
+      // A lookup still running would only be thrown away: free its button now.
+      dropLookup();
       // A photo still being picked for the boxes must not join this spot.
       spotGenerationRef.current += 1;
       // SYC-574: the hint this spot leaves with. It goes to review (online)
@@ -1854,6 +1862,7 @@ export default function SpotScreen() {
                   onChange={mapPin.moved}
                   onUseHere={onUseHere}
                   offHelpShown={locationAsk === 'off-native' || locationAsk === 'off-web'}
+                  busy={useHereRunning}
                   pinColor={colors.accent}
                   style={styles.locationPicker}
                 />
