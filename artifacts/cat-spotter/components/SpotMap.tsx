@@ -57,6 +57,15 @@ export function SpotMap({
   const [looking, setLooking] = useState(false);
   const lookingRef = useRef(false);
   const [problem, setProblem] = useState<'off' | 'notFound' | null>(null);
+  const expandRef = useRef<View>(null);
+  const wasExpanded = useRef(false);
+  useEffect(() => {
+    // Closing full screen: keyboard focus goes back to the button that opened it (web).
+    if (wasExpanded.current && !expanded && Platform.OS === 'web') {
+      (expandRef.current as unknown as { focus?: () => void } | null)?.focus?.();
+    }
+    wasExpanded.current = expanded;
+  }, [expanded]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -137,6 +146,7 @@ export function SpotMap({
           {picker(style, CONTROLS_TOP)}
           <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
             <Pressable
+              ref={expandRef}
               accessibilityRole="button"
               accessibilityLabel={t('mapFullScreen')}
               onPress={() => setExpanded(true)}
