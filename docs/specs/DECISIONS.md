@@ -421,6 +421,8 @@ Samuel **approved the one-page design on 17 December 2026** on its spec page, wi
 
 - **An untouched Ermoupoli pin is sent only once the spotter says it's right.** "Check for matches" stays available, and asks once: "Did you see the cat here?", with Move the pin, Use where I am now, and Yes, it was here. This amends Part 2s and SYC-166 Decision 6, for camera and library photos alike.
 - **The match screen shows the spotter's photo and the suggested cat side by side, the same size, in every suggestion.** The large copy of the spotter's photo at the top goes.
+- **The First finds number on Home leaves out cats merged into another cat,** so it matches its list. This amends the First finds number only: the credit for a first find, badges, points and the leaderboard stay as `which-cat-is-which.md` has them.
+- **The design's pictures are on its spec page only,** because they use live cat photos and this repository is public.
 
 ## Part 3 — spec ownership, to stop the specs drifting apart again
 
