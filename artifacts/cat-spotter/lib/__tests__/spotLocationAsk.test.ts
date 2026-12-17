@@ -83,7 +83,7 @@ describe('the Spot screen location card', () => {
     const label = source.indexOf("t('checkForMatches')");
     expect(label).toBeGreaterThan(-1);
     const button = source.slice(source.lastIndexOf('<Button', label), label);
-    expect(button).toMatch(/disabled=\{!canCheckForMatches\(mapStart, locationAsk\)/);
+    expect(button).toMatch(/disabled=\{!canCheckForMatches\(mapStart, locationAsk, useHereRunning\)/);
   });
 
   it('hides the map and its pin while the card shows (F3)', () => {

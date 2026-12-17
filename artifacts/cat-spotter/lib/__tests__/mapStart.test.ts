@@ -192,6 +192,12 @@ describe('the line under the map, and the button', () => {
     }
     expect(canCheckForMatches({ status: 'waiting' }, 'link')).toBe(false);
   });
+
+  it('SYC-871: never while "Use where I am now" is looking: the pin may be about to move', () => {
+    const town: ReadyMapStart = { status: 'ready', coords: ERMOUPOLI, origin: 'town' };
+    expect(canCheckForMatches(town, 'none', true)).toBe(false);
+    expect(canCheckForMatches(town, 'none', false)).toBe(true);
+  });
 });
 
 describe('needsHelpCoords: the place handed to "This cat needs help" (review M1)', () => {

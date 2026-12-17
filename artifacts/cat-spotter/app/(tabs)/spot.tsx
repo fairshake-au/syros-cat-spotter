@@ -1872,7 +1872,7 @@ export default function SpotScreen() {
               variant="accent"
               size="lg"
               block
-              disabled={!canCheckForMatches(mapStart, locationAsk) || !pickedCoords || submitting || !deviceId}
+              disabled={!canCheckForMatches(mapStart, locationAsk, useHereRunning) || !pickedCoords || submitting || !deviceId}
               onPress={placeCheck.check}
               iconLeft={
                 submitting ? (

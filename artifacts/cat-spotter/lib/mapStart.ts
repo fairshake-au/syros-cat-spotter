@@ -142,8 +142,13 @@ export function mapStartHintKey(start: ReadyMapStart | null): 'mapStartedInTown'
  * SYC-524: never while the location view is held at 'card' (the card, or the
  * automatic ask): the map and its pin are hidden then, so nothing unseen is sent.
  */
-export function canCheckForMatches(start: MapStart | null, ask: LocationAskView = 'none'): boolean {
-  return ask !== 'card' && start?.status === 'ready';
+export function canCheckForMatches(
+  start: MapStart | null,
+  ask: LocationAskView = 'none',
+  /** SYC-871: "Use where I am now" is looking, so the pin may be about to move. */
+  lookingHere = false,
+): boolean {
+  return !lookingHere && ask !== 'card' && start?.status === 'ready';
 }
 
 /**
