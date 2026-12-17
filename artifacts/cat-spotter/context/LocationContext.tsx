@@ -55,6 +55,9 @@ interface LocationContextValue {
   /** The single way to bring up the phone's / browser's location box.
    * `report` hears how it ended; the answer is the same either way. */
   askAndLocate(report?: (outcome: AskOutcome) => void): Promise<Coords | null>;
+  /** Re-reads the permission now, as coming back to the app does (no prompt).
+   * `known`: a reading the caller has just made, used instead of reading again. */
+  recheck(known?: { coords: Coords; at: number | null }): Promise<void>;
   chooseMap(): void;
 }
 
@@ -174,8 +177,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  /** Re-reads the permission; when granted and there is no fix yet, reads one. No prompt. */
-  const sync = useCallback(async (onPermissionRead?: () => void) => {
+  /** Re-reads the permission; when granted and there is no fix yet, reads one
+   * (or takes `known`, a reading just made elsewhere). No prompt. */
+  const sync = useCallback(async (onPermissionRead?: () => void, known?: Fix) => {
     const gen = ++genRef.current;
     const current = () => mounted.current && gen === genRef.current;
     track(1);
@@ -190,6 +194,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         // 'not-asked' keeps a fix: a browser can still say "prompt" after a
         // successful ask. Only a refusal drops it.
         if (perm !== 'not-asked') applyCoords(null);
+        return;
+      }
+      if (known) {
+        applyCoords(known);
         return;
       }
       if (coordsRef.current) return;
@@ -324,6 +332,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     return pos ? pos.coords : null;
   }, [applyChoice, applyCoords, readPermission, track]);
 
+  const recheck = useCallback((known?: Fix) => sync(undefined, known), [sync]);
+
   const chooseMap = useCallback(() => {
     applyChoice('map');
     void writeLocationChoice(AsyncStorage, 'map');
@@ -334,8 +344,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const loading = inFlight > 0;
 
   const value = useMemo(
-    () => ({ permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, chooseMap }),
-    [permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, chooseMap],
+    () => ({ permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, recheck, chooseMap }),
+    [permission, coords, coordsAt, loading, denied, choice, checked, askAndLocate, recheck, chooseMap],
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

@@ -745,3 +745,25 @@ describe('askAndLocate reports how it ended (SYC-871: one ask and one read for U
     });
   });
 });
+
+describe('recheck (SYC-871: allowed in the address bar after a refusal)', () => {
+  it('web: learns the browser now allows it, and takes the reading it is handed instead of reading again', async () => {
+    h.platform = 'web';
+    let state = 'denied';
+    const getCurrentPosition = vi.fn((ok: (p: unknown) => void) => ok(FIX));
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state }) }, configurable: true });
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await settle();
+    expect(result.current.permission).toBe('denied-final');
+    state = 'granted';
+    const HERE = { latitude: 37.45, longitude: 24.93 };
+    await act(async () => {
+      await result.current.recheck({ coords: HERE, at: 123 });
+    });
+    expect(result.current.permission).toBe('granted');
+    expect(result.current.coords).toEqual(HERE);
+    expect(result.current.coordsAt).toBe(123);
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+});

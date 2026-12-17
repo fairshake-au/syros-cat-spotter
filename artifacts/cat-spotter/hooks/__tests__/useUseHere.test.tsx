@@ -49,9 +49,10 @@ function setup(over: Partial<Props> = {}) {
   const onFound = vi.fn();
   // By default the ask hands back only a remembered position.
   const askAndLocate = vi.fn<(report?: (o: Outcome) => void) => Promise<unknown>>(asking({ kind: 'remembered' }));
-  const base: Props = { photo: photoA, sending: false, pinMoves: 0, permission: 'granted', askAndLocate, onFound };
+  const recheck = vi.fn().mockResolvedValue(undefined);
+  const base: Props = { photo: photoA, sending: false, pinMoves: 0, permission: 'granted', askAndLocate, recheck, onFound };
   const hook = renderHook((p: Props) => useUseHere(p), { initialProps: { ...base, ...over } });
-  return { ...hook, onFound, askAndLocate, base };
+  return { ...hook, onFound, askAndLocate, recheck, base };
 }
 
 beforeEach(() => {
@@ -73,7 +74,8 @@ describe('the lookup', () => {
     expect(onFound.mock.calls[0][0]).toEqual(HERE);
   });
 
-  it('denied for good answers off at once, with no ask and no lookup', async () => {
+  it.each(['ios', 'android'])('on %s, denied for good answers off at once, with no ask and no lookup', async (platform) => {
+    os.current = platform;
     const { result, onFound, askAndLocate } = setup({ permission: 'denied-final' });
     let answer;
     await act(async () => {
@@ -83,6 +85,41 @@ describe('the lookup', () => {
     expect(askAndLocate).not.toHaveBeenCalled();
     expect(getFreshPosition).not.toHaveBeenCalled();
     expect(onFound).not.toHaveBeenCalled();
+  });
+
+  it('on the web, denied for good still reads the live state: allowed in the address bar since, it finds the spotter, and the screen learns it is allowed', async () => {
+    const { result, onFound, askAndLocate, recheck } = setup({ permission: 'denied-final' });
+    let answer;
+    await act(async () => {
+      answer = await result.current();
+    });
+    expect(answer).toBe('ok');
+    expect(askAndLocate).not.toHaveBeenCalled();
+    expect(getFreshPosition).toHaveBeenCalledTimes(1);
+    expect(onFound.mock.calls[0][0]).toEqual(HERE);
+    // The provider's own re-read, handed this reading so nothing is read twice.
+    expect(recheck).toHaveBeenCalledTimes(1);
+    expect(recheck).toHaveBeenCalledWith({ coords: HERE, at: 1 });
+  });
+
+  it('on the web, denied for good and still blocked answers off, and the screen is not told otherwise', async () => {
+    getFreshPosition.mockResolvedValue({ kind: 'off' });
+    const { result, onFound, recheck } = setup({ permission: 'denied-final' });
+    let answer;
+    await act(async () => {
+      answer = await result.current();
+    });
+    expect(answer).toBe('off');
+    expect(onFound).not.toHaveBeenCalled();
+    expect(recheck).not.toHaveBeenCalled();
+  });
+
+  it('with permission already granted, the screen is not re-read', async () => {
+    const { result, recheck } = setup();
+    await act(async () => {
+      await result.current();
+    });
+    expect(recheck).not.toHaveBeenCalled();
   });
 
   it.each(['not-asked', 'denied-can-ask'] as const)(

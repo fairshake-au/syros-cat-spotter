@@ -22,6 +22,9 @@ interface Input {
   permission: LocationPermission;
   /** The provider's ask; `report` hears how it ended (context/LocationContext.tsx). */
   askAndLocate: (report?: (outcome: AskOutcome) => void) => Promise<unknown>;
+  /** The provider's re-read of the permission, handed the reading just made
+   * (context/LocationContext.tsx `recheck`). */
+  recheck: (known: { coords: Coords; at: number | null }) => Promise<void>;
   /** A fresh position, for the photo that asked. */
   onFound: (coords: Coords) => void;
 }
@@ -36,9 +39,9 @@ interface Input {
  * to the photo it was asked for: if the photo was replaced or discarded, or the
  * spot is being sent, nothing changes (the answer is `ok`, so no message shows).
  */
-export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, askAndLocate, onFound }: Input) {
-  const latest = useRef({ photo, sending, pinMoves, dropped, permission, askAndLocate, onFound });
-  latest.current = { photo, sending, pinMoves, dropped, permission, askAndLocate, onFound };
+export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, askAndLocate, recheck, onFound }: Input) {
+  const latest = useRef({ photo, sending, pinMoves, dropped, permission, askAndLocate, recheck, onFound });
+  latest.current = { photo, sending, pinMoves, dropped, permission, askAndLocate, recheck, onFound };
 
   return useCallback(async (): Promise<UseHereAnswer> => {
     const forPhoto = latest.current.photo;
@@ -55,14 +58,18 @@ export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, 
       latest.current.dropped !== droppedAtTap;
     if (forPhoto === null || stale()) return 'ok';
     const { permission: before, askAndLocate: ask } = latest.current;
-    if (before === 'denied-final') return 'off';
-    let found: Coords | null = null;
-    if (before !== 'granted') {
+    const web = Platform.OS === 'web';
+    // On a phone, denied for good changes only in Settings. A browser's can be
+    // changed in the address bar without the page hearing of it, so on the web
+    // the fresh reading below reads the live state instead (and asks nothing).
+    if (before === 'denied-final' && !web) return 'off';
+    let found: { coords: Coords; at: number | null } | null = null;
+    if (before !== 'granted' && before !== 'denied-final') {
       let outcome: AskOutcome = { kind: 'none' };
       const asked = ask((o) => {
         outcome = o;
       });
-      if (Platform.OS === 'web') {
+      if (web) {
         // A browser's prompt can go unanswered for good; a phone's box is
         // never timed out while it is up.
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,15 +94,18 @@ export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, 
       const ended = outcome as AskOutcome;
       if (ended.kind === 'refused') return 'off';
       if (ended.kind === 'none') return 'notFound';
-      if (ended.kind === 'fresh') found = ended.coords;
+      if (ended.kind === 'fresh') found = { coords: ended.coords, at: ended.at };
     }
     if (!found) {
       const answer = await getFreshPosition({ webMayAsk: true, tapped: true });
       if (stale()) return 'ok';
       if (answer.kind !== 'ok') return answer.kind;
-      found = answer.coords;
+      found = { coords: answer.coords, at: answer.at };
+      // The browser allowed it although the screen thought it hadn't: the
+      // provider re-reads, so the screen's "location is off" help goes.
+      if (web && before !== 'granted') void latest.current.recheck(found).catch(() => {});
     }
-    latest.current.onFound(found);
+    latest.current.onFound(found.coords);
     return 'ok';
   }, []);
 }

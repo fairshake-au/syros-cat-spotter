@@ -211,6 +211,7 @@ export default function SpotScreen() {
     choice,
     checked,
     askAndLocate,
+    recheck,
     chooseMap,
   } = useAppLocation();
   const [photo, setPhotoState] = useState<PickedPhoto | null>(null);
@@ -498,6 +499,7 @@ export default function SpotScreen() {
     dropped: lookupsDropped,
     permission,
     askAndLocate,
+    recheck,
     onFound: onUseHereFound,
   });
   // While it runs, a position the ask brings in must not move the pin first.
