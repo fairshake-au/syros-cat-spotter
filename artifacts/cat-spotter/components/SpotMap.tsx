@@ -56,7 +56,10 @@ export function SpotMap({
   const [expanded, setExpanded] = useState(false);
   const [looking, setLooking] = useState(false);
   const lookingRef = useRef(false);
-  const [problem, setProblem] = useState<'off' | 'notFound' | null>(null);
+  // Tied to the start it was asked under: a new start (a late position moving
+  // the pin, or this lookup's own answer) takes the line away with it.
+  const [found, setFound] = useState<{ kind: 'off' | 'notFound'; startKey: number } | null>(null);
+  const problem = found && found.startKey === startKey ? found.kind : null;
   const expandRef = useRef<View>(null);
   const wasExpanded = useRef(false);
   useEffect(() => {
@@ -79,7 +82,8 @@ export function SpotMap({
     if (lookingRef.current) return;
     lookingRef.current = true;
     setLooking(true);
-    setProblem(null);
+    setFound(null);
+    const askedUnder = startKey;
     let answer: UseHereAnswer;
     try {
       answer = await onUseHere();
@@ -89,7 +93,7 @@ export function SpotMap({
     lookingRef.current = false;
     if (!mounted.current) return;
     setLooking(false);
-    setProblem(answer === 'ok' ? null : answer);
+    setFound(answer === 'ok' ? null : { kind: answer, startKey: askedUnder });
   };
 
   const useHereButton = (
