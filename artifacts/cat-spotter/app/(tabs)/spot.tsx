@@ -119,6 +119,7 @@ import {
   mapStartHintKey,
   needsHelpCoords,
   nextMapStart,
+  positionIsCurrent,
   resolveMapStart,
   type PickSource,
   type ReadyMapStart,
@@ -397,10 +398,11 @@ export default function SpotScreen() {
   // While "Use where I am" from the card (or the automatic ask) waits for the
   // phone, the view holds at 'card' and no pin is placed: the fix, a refusal
   // or the timeout ends it, and "I'll put the pin on the map" stays available.
+  // Only a current position ends the hold; an old one doesn't count.
   const locationAsk = effectiveLocationAsk({
     raw: rawLocationAsk,
     askFrom,
-    hasCoords: !!coords,
+    hasCoords: positionIsCurrent(position, Date.now()),
   });
   const trackAsk = React.useCallback((from: Exclude<AskFrom, null>, ask: Promise<unknown>) => {
     const token = ++askTokenRef.current;

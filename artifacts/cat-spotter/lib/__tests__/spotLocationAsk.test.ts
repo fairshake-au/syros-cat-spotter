@@ -72,7 +72,7 @@ describe('the Spot screen location card', () => {
 
   it('holds the view through the helper, for the map start and the card alike (F1)', () => {
     expect(source).toMatch(
-      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: !!coords,\s*\}\);/,
+      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: positionIsCurrent\(position, Date\.now\(\)\),\s*\}\);/,
     );
     expect(source).toMatch(/view=\{locationAsk\}/);
   });

@@ -50,7 +50,7 @@ export interface MapStartInput {
 }
 
 export type ReadyMapStart =
-  | { status: 'ready'; coords: MapStartCoords; origin: 'phone'; ageMs: number | null }
+  | { status: 'ready'; coords: MapStartCoords; origin: 'phone' }
   | { status: 'ready'; coords: MapStartCoords; origin: 'last' | 'town' };
 export type MapStart = { status: 'waiting' } | ReadyMapStart;
 
@@ -70,6 +70,11 @@ function lastOrTown(reading: { coords: MapStartCoords; ageMs: number } | null): 
   return town();
 }
 
+/** Whether a position is current: a known time, 60,000 ms old or less. */
+export function positionIsCurrent(position: { at: number | null } | null, now: number): boolean {
+  return position !== null && position.at !== null && now - position.at <= PHONE_CURRENT_MS;
+}
+
 export function resolveMapStart({ source, phone, waitedMs, now, ask = 'none' }: MapStartInput): MapStart {
   // SYC-524: no pin while the explain-first card shows, however long it takes.
   if (ask === 'card') return { status: 'waiting' };
@@ -84,7 +89,7 @@ export function resolveMapStart({ source, phone, waitedMs, now, ask = 'none' }: 
   if (reading && reading.ageMs <= PHONE_CURRENT_MS) {
     // The library only trusts a phone that is on Syros; the camera takes it anywhere.
     if (source !== 'library' || isOnSyros(reading.coords.latitude, reading.coords.longitude)) {
-      return { status: 'ready', coords: reading.coords, origin: 'phone', ageMs: reading.ageMs };
+      return { status: 'ready', coords: reading.coords, origin: 'phone' };
     }
     return town();
   }
