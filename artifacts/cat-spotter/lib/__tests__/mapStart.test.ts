@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ERMOUPOLI } from '../island';
+import type { LocationPermission } from '../locationPermission';
 import {
   MAP_START_WAIT_MS,
   canCheckForMatches,
@@ -520,18 +521,27 @@ describe('placeCheckWording (SYC-871: what "Did you see the cat here?" says, by 
   // the spotter for this photo and failed.
   const base = {
     source: 'camera' as const,
-    looked: true,
-    refused: false,
+    permission: 'granted' as LocationPermission,
+    lookedThisPhoto: false,
+    offThisPhoto: false,
     choseMap: false,
     position: null as { coords: { latitude: number; longitude: number } } | null,
   };
 
-  it('the app looked (location allowed) and found nothing: could not find you', () => {
+  it('location allowed (so the phone was read) and nothing found: could not find you', () => {
     expect(placeCheckWording(base)).toBe('notFound');
   });
 
-  it('the app looked and found only a position too old to use, on Syros: could not find you', () => {
+  it('only a position too old to use, on Syros: could not find you', () => {
     expect(placeCheckWording({ ...base, position: { coords: SYROS_FIX } })).toBe('notFound');
+  });
+
+  it('never allowed, but an ask or Use where I am now ran for this photo and found nothing: could not find you', () => {
+    expect(placeCheckWording({ ...base, permission: 'not-asked', lookedThisPhoto: true })).toBe('notFound');
+  });
+
+  it('never allowed and nothing looked for this photo: we started the pin', () => {
+    expect(placeCheckWording({ ...base, permission: 'not-asked', lookedThisPhoto: false })).toBe('started');
   });
 
   it('a library photo: we started the pin, whatever the phone did', () => {
@@ -547,12 +557,8 @@ describe('placeCheckWording (SYC-871: what "Did you see the cat here?" says, by 
     expect(placeCheckWording({ ...base, choseMap: true })).toBe('started');
   });
 
-  it('location off: we started the pin', () => {
-    expect(placeCheckWording({ ...base, refused: true })).toBe('started');
-  });
-
-  it('the app never looked (location never allowed, nothing asked): we started the pin', () => {
-    expect(placeCheckWording({ ...base, looked: false })).toBe('started');
+  it.each(['denied-final', 'denied-can-ask'] as const)('location refused (%s): we started the pin', (permission) => {
+    expect(placeCheckWording({ ...base, permission, lookedThisPhoto: true })).toBe('started');
   });
 
   it('the live view counts like the camera', () => {

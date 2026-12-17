@@ -153,6 +153,12 @@ describe('the Spot screen map start', () => {
     expect(sheet).toMatch(/onClose=\{closePlaceCheck\}/);
     // What it says is worked out by placeCheckWording (tested by value in mapStart.test.ts).
     expect(sheet).toMatch(/wording=\{placeCheckWording\(\{/);
+    // The screen hands over its real state by name; the rule is placeCheckWording's.
+    const args = between('wording={placeCheckWording({', '})}');
+    for (const field of ['permission,', 'lookedThisPhoto,', 'choseMap: choseMapThisPhoto,', 'position,']) {
+      expect(args, field).toContain(field);
+    }
+    expect(args).not.toMatch(/: (true|false)\b/);
   });
 
   it('SYC-871: closing the question drops a lookup the question started, and frees the map\'s button', () => {

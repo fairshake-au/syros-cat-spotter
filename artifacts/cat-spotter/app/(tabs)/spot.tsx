@@ -1898,9 +1898,8 @@ export default function SpotScreen() {
               <PlaceCheckSheet
                 wording={placeCheckWording({
                   source: pickSource ?? 'library',
-                  // Allowed: the phone was read for this photo (the provider or its own lookup).
-                  looked: permission === 'granted' || lookedThisPhoto,
-                  refused,
+                  permission,
+                  lookedThisPhoto,
                   choseMap: choseMapThisPhoto,
                   position,
                 })}
