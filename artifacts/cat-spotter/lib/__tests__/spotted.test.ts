@@ -44,14 +44,62 @@ describe('stripHeadingKey', () => {
 });
 
 describe('effectiveFilter', () => {
+  const none = { hasCollectionData: false, spotterCode: undefined };
+  const all = { hasCollectionData: true, spotterCode: 'ABC' };
   it('falls back to all for notSpotted without collection data', () => {
-    expect(effectiveFilter('notSpotted', false)).toBe('all');
+    expect(effectiveFilter('notSpotted', none)).toBe('all');
   });
   it('keeps notSpotted with collection data', () => {
-    expect(effectiveFilter('notSpotted', true)).toBe('notSpotted');
+    expect(effectiveFilter('notSpotted', all)).toBe('notSpotted');
   });
   it('leaves other filters alone', () => {
-    expect(effectiveFilter('homed', false)).toBe('homed');
+    expect(effectiveFilter('homed', none)).toBe('homed');
+  });
+  it('falls back to all for spotted without collection data, keeps it with', () => {
+    expect(effectiveFilter('spotted', none)).toBe('all');
+    expect(effectiveFilter('spotted', all)).toBe('spotted');
+  });
+  it('falls back to all for firstFinds without a spotter code, keeps it with', () => {
+    expect(effectiveFilter('firstFinds', { hasCollectionData: true, spotterCode: undefined })).toBe('all');
+    expect(effectiveFilter('firstFinds', { hasCollectionData: true, spotterCode: null })).toBe('all');
+    expect(effectiveFilter('firstFinds', { hasCollectionData: false, spotterCode: 'ABC' })).toBe('firstFinds');
+  });
+});
+
+describe('Spotted and First finds', () => {
+  const base = { hasCoords: true, catCount: 5, search: '' };
+  const cat = { id: 1, name: 'Agatha', description: '' };
+  const args = (over: Partial<Parameters<typeof catalogueMatches>[1]> = {}) => ({
+    query: '',
+    filter: 'all' as const,
+    spottedIds: new Set<number>([1]),
+    language: 'en' as const,
+    ...over,
+  });
+  it('spotted shows only cats in the collection', () => {
+    expect(catalogueMatches(cat, args({ filter: 'spotted' }))).toBe(true);
+    expect(catalogueMatches({ ...cat, id: 2 }, args({ filter: 'spotted' }))).toBe(false);
+  });
+  it('firstFinds is true only when the cat and the spotter both carry the same code', () => {
+    const a = args({ filter: 'firstFinds', spotterCode: 'ABC' });
+    expect(catalogueMatches({ ...cat, discovererSpotterCode: 'ABC' }, a)).toBe(true);
+    expect(catalogueMatches({ ...cat, discovererSpotterCode: 'XYZ' }, a)).toBe(false);
+    // A cat added by the Syros Cats desk has no code and never matches.
+    expect(catalogueMatches({ ...cat, discovererSpotterCode: null }, a)).toBe(false);
+    expect(catalogueMatches(cat, a)).toBe(false);
+    // No spotter code: nothing matches, not even a desk cat.
+    const noCode = args({ filter: 'firstFinds' });
+    expect(catalogueMatches({ ...cat, discovererSpotterCode: null }, noCode)).toBe(false);
+    expect(catalogueMatches({ ...cat, discovererSpotterCode: 'ABC' }, noCode)).toBe(false);
+  });
+  it('empty keys: friendly line with no search, search message with one, noCats first', () => {
+    expect(catalogueEmptyKey({ ...base, filter: 'spotted' })).toBe('filterSpottedEmpty');
+    expect(catalogueEmptyKey({ ...base, filter: 'spotted', search: '  ' })).toBe('filterSpottedEmpty');
+    expect(catalogueEmptyKey({ ...base, filter: 'spotted', search: 'zzz' })).toBe('noCatsSearch');
+    expect(catalogueEmptyKey({ ...base, filter: 'spotted', catCount: 0 })).toBe('noCats');
+    expect(catalogueEmptyKey({ ...base, filter: 'firstFinds' })).toBe('filterFirstFindsEmpty');
+    expect(catalogueEmptyKey({ ...base, filter: 'firstFinds', search: 'zzz' })).toBe('noCatsSearch');
+    expect(catalogueEmptyKey({ ...base, filter: 'firstFinds', catCount: 0 })).toBe('noCats');
   });
 });
 
@@ -99,7 +147,7 @@ describe('SYC-810: the No home filter', () => {
     expect(catalogueEmptyKey({ ...base, filter: 'noHome', catCount: 0 })).toBe('noCats');
   });
   it('is not changed by effectiveFilter', () => {
-    expect(effectiveFilter('noHome', false)).toBe('noHome');
+    expect(effectiveFilter('noHome', { hasCollectionData: false, spotterCode: undefined })).toBe('noHome');
   });
 });
 

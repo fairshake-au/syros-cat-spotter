@@ -26,7 +26,10 @@ vi.mock('@/hooks/useColors', () => ({
   useColors: () =>
     new Proxy({}, { get: (_t, k) => (k === 'primary' ? 'rgb(1, 2, 3)' : '#123456') }),
 }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: h.push }) }));
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push: h.push, setParams: vi.fn() }),
+  useLocalSearchParams: () => ({}),
+}));
 vi.mock('@/context/LanguageContext', () => ({
   useLanguage: () => ({ t: (k: string) => k }),
 }));

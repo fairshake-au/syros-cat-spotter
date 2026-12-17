@@ -12,16 +12,19 @@ import React, {
 import type { ReactNode } from 'react';
 import {
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { toneColors } from '@/constants/colors';
 import { fonts, fontSizes, radii, spacing, shadows, lineHeights } from '@/constants/theme';
 import { displayUpperCase } from '@/lib/displayUpperCase';
+import { decorative, spokenText } from '@/lib/a11yText';
 import { LABEL_FIT_STEPS, pickLabelFitStep } from '@/lib/labelFit';
 
 export type StatTileTone = 'aegean' | 'bougain' | 'sun' | 'terra' | 'olive' | 'neutral';
@@ -32,6 +35,10 @@ export interface StatTileProps {
   icon?: ReactNode;
   tone?: StatTileTone;
   style?: StyleProp<ViewStyle>;
+  /** SYC-869: makes the whole tile one button, with a small chevron. */
+  onPress?: () => void;
+  /** Says where the button goes. Only used with `onPress`. */
+  accessibilityHint?: string;
 }
 
 /** A label's own fit: a step index, or OVERFLOW if even the last step is too wide. */
@@ -118,7 +125,15 @@ function useLabelFit(text: string) {
   return { ref, needed, measure };
 }
 
-export function StatTile({ value, label, icon, tone = 'neutral', style }: StatTileProps) {
+export function StatTile({
+  value,
+  label,
+  icon,
+  tone = 'neutral',
+  style,
+  onPress,
+  accessibilityHint,
+}: StatTileProps) {
   const colors = useColors();
   const group = useContext(StatTileFitContext);
   const id = useId();
@@ -143,15 +158,15 @@ export function StatTile({ value, label, icon, tone = 'neutral', style }: StatTi
   };
   const t = tones[tone];
 
-  return (
-    <View
-      style={[
-        styles.base,
-        { backgroundColor: t.bg },
-        tone === 'neutral' ? shadows.sm : undefined,
-        style,
-      ]}
-    >
+  const tileStyle = [
+    styles.base,
+    { backgroundColor: t.bg },
+    tone === 'neutral' ? shadows.sm : undefined,
+    style,
+  ];
+
+  const content = (
+    <>
       {icon ? <View>{icon}</View> : null}
       {typeof value === 'string' || typeof value === 'number' ? (
         <Text
@@ -199,7 +214,32 @@ export function StatTile({ value, label, icon, tone = 'neutral', style }: StatTi
       >
         {upper}
       </Text>
-    </View>
+      {/* SYC-869: a corner chevron, out of the flow so it takes no width from
+          the label (the shared label size is worked out from the label alone). */}
+      {onPress ? (
+        <View style={styles.chevron} pointerEvents="none" {...decorative}>
+          <Feather name="chevron-right" size={14} color={tone === 'neutral' ? colors.mutedForeground : t.fg} />
+        </View>
+      ) : null}
+    </>
+  );
+
+  if (!onPress) return <View style={tileStyle}>{content}</View>;
+
+  // One spoken label: the number and the label together; a dash is just the label.
+  const spokenValue =
+    typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const hasNumber = /\d/.test(spokenValue);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={spokenText(hasNumber ? `${spokenValue} ${label}` : label)}
+      accessibilityHint={accessibilityHint}
+      style={({ pressed }) => [tileStyle, { opacity: pressed ? 0.85 : 1 }]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -209,6 +249,11 @@ const styles = StyleSheet.create({
     padding: spacing[4],
     gap: spacing[1],
     minWidth: 120,
+  },
+  chevron: {
+    position: 'absolute',
+    top: spacing[2],
+    right: spacing[2],
   },
   value: {
     fontFamily: fonts.displayBold,

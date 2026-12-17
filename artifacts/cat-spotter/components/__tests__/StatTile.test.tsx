@@ -12,11 +12,27 @@
  * of its longest word, against a 70px-wide box.
  */
 import React from 'react';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/hooks/useColors', () => ({
   useColors: () => ({ card: '#fff', foreground: '#000', mutedForeground: '#666' }),
+}));
+
+// react-native-web drops accessibilityHint from the DOM, so record what each Pressable was given.
+const pressHints = vi.hoisted(() => [] as Array<string | undefined>);
+vi.mock('react-native', async (orig) => {
+  const rn = await orig<typeof import('react-native')>();
+  const Real = rn.Pressable;
+  const Spy = React.forwardRef<unknown, { accessibilityHint?: string }>((props, ref) => {
+    pressHints.push(props.accessibilityHint);
+    return <Real {...(props as object)} ref={ref as never} />;
+  });
+  return { ...rn, Pressable: Spy };
+});
+
+vi.mock('@expo/vector-icons', () => ({
+  Feather: (p: { name: string }) => <i data-testid="chevron" data-name={p.name} />,
 }));
 
 import { StatTile, StatTileGroup } from '../purropolis/StatTile';
@@ -99,5 +115,68 @@ describe('StatTile label', () => {
     expect(parseFloat(long.style.fontSize)).toBeLessThan(12);
     expect(short.style.fontSize).toBe(long.style.fontSize);
     expect(short.style.letterSpacing).toBe(long.style.letterSpacing);
+  });
+});
+
+describe('StatTile as a button (SYC-869)', () => {
+  it('without onPress it is not a button and has no chevron', () => {
+    const { queryByRole, queryByTestId } = render(<StatTile value={3} label="Spotted" />);
+    expect(queryByRole('button')).toBeNull();
+    expect(queryByTestId('chevron')).toBeNull();
+  });
+
+  it('with onPress the whole tile is one button: number and label spoken together, with the hint', () => {
+    const onPress = vi.fn();
+    const { getByRole } = render(
+      <StatTile value={7} label="Spotted" onPress={onPress} accessibilityHint="Opens the cats you spotted." />,
+    );
+    const button = getByRole('button');
+    expect(button.getAttribute('aria-label')).toBe('7 Spotted');
+    expect(pressHints).toContain('Opens the cats you spotted.');
+    fireEvent.click(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('the button keeps the tile\'s own colour, padding and the caller\'s style', () => {
+    const plain = render(<StatTile value={3} label="Spotted" tone="terra" style={{ marginTop: 9 }} />);
+    const tile = plain.container.firstElementChild as HTMLElement;
+    cleanup();
+    const { getByRole } = render(
+      <StatTile value={3} label="Spotted" tone="terra" style={{ marginTop: 9 }} onPress={() => {}} />,
+    );
+    const button = getByRole('button');
+    expect(tile.style.backgroundColor).not.toBe('');
+    expect(button.style.backgroundColor).toBe(tile.style.backgroundColor);
+    expect(button.style.marginTop).toBe('9px');
+    // Padding, radius and minimum width come from the tile's StyleSheet classes.
+    const classes = tile.className.split(/\s+/).filter(Boolean);
+    expect(classes.length).toBeGreaterThan(0);
+    for (const c of classes) expect(button.className.split(/\s+/)).toContain(c);
+  });
+
+  it('a dash is spoken as just the label', () => {
+    const { getByRole } = render(<StatTile value="—" label="Badges" onPress={() => {}} />);
+    expect(getByRole('button').getAttribute('aria-label')).toBe('Badges');
+  });
+
+  it('the chevron is a small chevron-right hidden from screen readers', () => {
+    const { getByTestId } = render(<StatTile value={1} label="Spotted" onPress={() => {}} />);
+    const chevron = getByTestId('chevron');
+    expect(chevron.getAttribute('data-name')).toBe('chevron-right');
+    expect(chevron.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('the chevron does not change the shared label size', () => {
+    const { getByText } = render(
+      <StatTileGroup>
+        <StatTile value={3} label="Είδες" onPress={() => {}} />
+        <StatTile value={2} label="Πρώτες ανακαλύψεις" onPress={() => {}} />
+        <StatTile value={1} label="Διακρίσεις" onPress={() => {}} />
+      </StatTileGroup>,
+    );
+    const long = getByText('ΠΡΩΤΕΣ ΑΝΑΚΑΛΥΨΕΙΣ');
+    expect(parseFloat(long.style.fontSize)).toBeLessThan(12);
+    expect(getByText('ΕΙΔΕΣ').style.fontSize).toBe(long.style.fontSize);
+    expect(getByText('ΔΙΑΚΡΙΣΕΙΣ').style.fontSize).toBe(long.style.fontSize);
   });
 });

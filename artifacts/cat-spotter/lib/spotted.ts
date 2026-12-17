@@ -28,14 +28,24 @@ export function stripHeadingKey(
   return hasCoords && someNear ? 'homeNearbyEyebrow' : 'homeToCollectEyebrow';
 }
 
-export type CatalogueFilter = 'all' | 'nearby' | 'homed' | 'noHome' | 'notSpotted';
+export type CatalogueFilter =
+  | 'all'
+  | 'nearby'
+  | 'homed'
+  | 'noHome'
+  | 'notSpotted'
+  | 'spotted'
+  | 'firstFinds';
 
-// Spec §3.3: without collection data "Not spotted yet" cannot be answered, so show all.
+// Spec §3.3: without collection data "Spotted" and "Not spotted yet" cannot be
+// answered, and without the spotter's code "First finds" cannot, so show all.
 export function effectiveFilter(
   filter: CatalogueFilter,
-  hasCollectionData: boolean,
+  have: { hasCollectionData: boolean; spotterCode?: string | null },
 ): CatalogueFilter {
-  return filter === 'notSpotted' && !hasCollectionData ? 'all' : filter;
+  if ((filter === 'spotted' || filter === 'notSpotted') && !have.hasCollectionData) return 'all';
+  if (filter === 'firstFinds' && !have.spotterCode) return 'all';
+  return filter;
 }
 
 // Spec §3.3: which empty message to show, in precedence order.
@@ -44,7 +54,14 @@ export function catalogueEmptyKey(args: {
   hasCoords: boolean;
   catCount: number;
   search: string;
-}): 'filterNeedsLocation' | 'noCats' | 'filterNotSpottedAllDone' | 'filterNoHomeEmpty' | 'noCatsSearch' {
+}):
+  | 'filterNeedsLocation'
+  | 'noCats'
+  | 'filterNotSpottedAllDone'
+  | 'filterNoHomeEmpty'
+  | 'filterSpottedEmpty'
+  | 'filterFirstFindsEmpty'
+  | 'noCatsSearch' {
   if (args.filter === 'nearby' && !args.hasCoords) return 'filterNeedsLocation';
   if (args.catCount === 0) return 'noCats';
   if (args.filter === 'notSpotted' && args.search.trim() === '') {
@@ -52,6 +69,8 @@ export function catalogueEmptyKey(args: {
   }
   // SYC-810: with no search typed, an empty No home list means every cat has a home.
   if (args.filter === 'noHome' && args.search.trim() === '') return 'filterNoHomeEmpty';
+  if (args.filter === 'spotted' && args.search.trim() === '') return 'filterSpottedEmpty';
+  if (args.filter === 'firstFinds' && args.search.trim() === '') return 'filterFirstFindsEmpty';
   return 'noCatsSearch';
 }
 
@@ -77,8 +96,15 @@ export function catalogueMatches(
     distanceKm?: number | null;
     areaKey?: string | null;
     areaName?: string | null;
+    discovererSpotterCode?: string | null;
   },
-  args: { query: string; filter: CatalogueFilter; spottedIds: ReadonlySet<number>; language: Language },
+  args: {
+    query: string;
+    filter: CatalogueFilter;
+    spottedIds: ReadonlySet<number>;
+    language: Language;
+    spotterCode?: string;
+  },
 ): boolean {
   if (args.query) {
     const haystack = foldSearch(
@@ -97,6 +123,15 @@ export function catalogueMatches(
       return cat.hasHome === false && cat.lifeStatus !== 'in_care' && cat.lifeStatus !== 'deceased';
     case 'notSpotted':
       return !args.spottedIds.has(cat.id);
+    case 'spotted':
+      return args.spottedIds.has(cat.id);
+    case 'firstFinds':
+      // A desk cat has no code, so it never matches (and neither does anyone without one).
+      return (
+        !!args.spotterCode &&
+        !!cat.discovererSpotterCode &&
+        cat.discovererSpotterCode === args.spotterCode
+      );
     default:
       return true;
   }
