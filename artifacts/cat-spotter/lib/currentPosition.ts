@@ -51,8 +51,11 @@ const FUTURE_SLACK_MS = 60 * 1000;
 // The browser's PositionError code for "permission denied".
 const WEB_DENIED_CODE = 1;
 
-/** The position's own time, made safe: missing or far in the future is unknown (null). */
-function positionTime(timestamp: unknown): number | null {
+/**
+ * A native position's own time, made safe: missing or more than a minute in
+ * the future is unknown (null); a little ahead counts as now.
+ */
+export function positionTime(timestamp: unknown): number | null {
   if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return null;
   const now = Date.now();
   if (timestamp > now + FUTURE_SLACK_MS) return null;
@@ -67,32 +70,41 @@ function toFresh(coords: Coords, timestamp: unknown): FreshPosition {
 
 /**
  * A new reading of where the phone is now, never a remembered one. It never
- * shows the system's location box: where permission isn't already granted the
- * answer is `off`. On the web, where the Permissions API is missing, it has to
- * ask the browser directly (which may show the box on very old browsers) and a
- * refusal means `off`. A reading older than a minute counts as `notFound`.
+ * shows the system's location box: where permission isn't granted the answer
+ * is `off`. A native reading older than a minute counts as `notFound`.
+ *
+ * On the web a browser can still say "prompt" after a successful share
+ * (Safari), or have no Permissions API. `webMayAsk` says whether to read the
+ * position anyway in those cases: Task 5 passes true when the provider's
+ * permission is `granted`, and the "Use where I am now" tap passes true. A
+ * browser that says "denied" is always `off`. The web reading's time is when
+ * the answer arrives: maximumAge 0 forces a new reading, and browser
+ * timestamps can't be trusted across Safari versions. Native ignores `webMayAsk`.
  */
-export async function getFreshPosition(): Promise<FreshPosition> {
+export async function getFreshPosition(
+  opts: { webMayAsk?: boolean } = {},
+): Promise<FreshPosition> {
   try {
     if (Platform.OS === 'web') {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         return { kind: 'notFound' };
       }
+      let state: string | null = null;
       try {
-        const status = await navigator.permissions.query({ name: 'geolocation' });
-        if (status.state !== 'granted') return { kind: 'off' };
+        state = (await navigator.permissions.query({ name: 'geolocation' })).state;
       } catch {
-        // No Permissions API (older Safari): ask directly below.
+        // No Permissions API (older Safari): the state stays unknown.
       }
+      if (state === 'denied') return { kind: 'off' };
+      if (state !== 'granted' && !opts.webMayAsk) return { kind: 'off' };
       return await new Promise<FreshPosition>((resolve) => {
         navigator.geolocation.getCurrentPosition(
           (pos) =>
-            resolve(
-              toFresh(
-                { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-                pos.timestamp,
-              ),
-            ),
+            resolve({
+              kind: 'ok',
+              coords: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+              at: Date.now(),
+            }),
           (err) => resolve(err?.code === WEB_DENIED_CODE ? { kind: 'off' } : { kind: 'notFound' }),
           { enableHighAccuracy: true, maximumAge: 0, timeout: FRESH_TIMEOUT_MS },
         );

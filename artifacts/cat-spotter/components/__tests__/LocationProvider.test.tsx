@@ -567,7 +567,7 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
     expect(result.current.coordsAt).toBe(T - 60_000);
   });
 
-  it('a missing or non-numeric timestamp gives coordsAt null, a future one is now', async () => {
+  it('a missing or non-numeric timestamp gives coordsAt null, a future one is now, far ahead is unknown', async () => {
     const { result } = renderHook(() => useAppLocation(), { wrapper });
     await settle();
     await act(async () => {
@@ -582,6 +582,11 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
       await result.current.askAndLocate();
     });
     expect(result.current.coordsAt).toBe(T);
+    h.getCurrentPositionAsync.mockResolvedValue({ ...FIX, timestamp: T + 3_600_000 });
+    await act(async () => {
+      await result.current.askAndLocate();
+    });
+    expect(result.current.coordsAt).toBeNull();
   });
 
   it('coords and coordsAt keep their values while a fresh lookup runs', async () => {
@@ -600,10 +605,12 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
     expect(result.current.coordsAt).toBe(T);
   });
 
-  it('web: set with coords from the position\'s own time', async () => {
+  it('web: coordsAt is the arrival time, and a new reading is forced', async () => {
     h.platform = 'web';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T);
     const getCurrentPosition = vi.fn((ok: (p: unknown) => void, _bad?: unknown, _opts?: unknown) =>
-      ok({ ...FIX, timestamp: T }),
+      ok({ ...FIX, timestamp: T - 999_999 }),
     );
     Object.defineProperty(navigator, 'geolocation', {
       value: { getCurrentPosition },
@@ -621,6 +628,7 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
     expect(result.current.coordsAt).toBe(T);
     expect(getCurrentPosition.mock.calls[0][2]).toEqual({
       enableHighAccuracy: true,
+      maximumAge: 0,
       timeout: 10000,
     });
   });

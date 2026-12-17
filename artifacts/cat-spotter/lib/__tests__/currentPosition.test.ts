@@ -21,7 +21,7 @@ vi.mock('expo-location', () => ({
   getCurrentPositionAsync: h.getCurrentPositionAsync,
 }));
 
-import { getFreshPosition } from '../currentPosition';
+import { getFreshPosition, positionTime } from '../currentPosition';
 
 const NOW = 1_800_000_000_000;
 const COORDS = { latitude: 37.44, longitude: 24.94 };
@@ -121,16 +121,15 @@ describe('getFreshPosition (web)', () => {
   beforeEach(() => {
     h.platform = 'web';
   });
-
-  it('returns the position with its own time, asking for a new reading', async () => {
+  const granted = () => {
     stubNavigator(true);
     permissionsQuery!.mockResolvedValue({ state: 'granted' });
+  };
+
+  it('granted: reads a new reading and uses the arrival time, not the browser timestamp', async () => {
+    granted();
     webAnswers(NOW - 3000);
-    await expect(getFreshPosition()).resolves.toEqual({
-      kind: 'ok',
-      coords: COORDS,
-      at: NOW - 3000,
-    });
+    await expect(getFreshPosition()).resolves.toEqual({ kind: 'ok', coords: COORDS, at: NOW });
     expect(getCurrentPosition.mock.calls[0][2]).toEqual({
       enableHighAccuracy: true,
       maximumAge: 0,
@@ -138,33 +137,68 @@ describe('getFreshPosition (web)', () => {
     });
   });
 
-  it('is off unless the Permissions API says granted, without asking', async () => {
-    for (const state of ['prompt', 'denied']) {
+  it('granted: a missing, stale or odd browser timestamp does not make it stale', async () => {
+    granted();
+    for (const ts of [undefined, NOW - 600_000, NOW + 3_600_000]) {
+      webAnswers(ts);
+      await expect(getFreshPosition()).resolves.toEqual({ kind: 'ok', coords: COORDS, at: NOW });
+    }
+  });
+
+  it('denied: off whatever the option says, without calling getCurrentPosition', async () => {
+    for (const opts of [undefined, { webMayAsk: false }, { webMayAsk: true }]) {
       stubNavigator(true);
-      permissionsQuery!.mockResolvedValue({ state });
-      await expect(getFreshPosition()).resolves.toEqual({ kind: 'off' });
+      permissionsQuery!.mockResolvedValue({ state: 'denied' });
+      await expect(getFreshPosition(opts)).resolves.toEqual({ kind: 'off' });
       expect(getCurrentPosition).not.toHaveBeenCalled();
     }
   });
 
-  it('asks directly where the Permissions API is missing, and maps a refusal to off', async () => {
-    stubNavigator(false);
-    webFails(1);
-    await expect(getFreshPosition()).resolves.toEqual({ kind: 'off' });
-    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+  it('prompt: off without webMayAsk and never calls getCurrentPosition', async () => {
+    for (const opts of [undefined, { webMayAsk: false }]) {
+      stubNavigator(true);
+      permissionsQuery!.mockResolvedValue({ state: 'prompt' });
+      await expect(getFreshPosition(opts)).resolves.toEqual({ kind: 'off' });
+      expect(getCurrentPosition).not.toHaveBeenCalled();
+    }
   });
 
-  it('asks directly where the Permissions API throws', async () => {
+  it('prompt: reads when webMayAsk is true (Safari can say prompt after a share)', async () => {
+    stubNavigator(true);
+    permissionsQuery!.mockResolvedValue({ state: 'prompt' });
+    webAnswers(NOW - 1000);
+    await expect(getFreshPosition({ webMayAsk: true })).resolves.toEqual({
+      kind: 'ok',
+      coords: COORDS,
+      at: NOW,
+    });
+  });
+
+  it('no Permissions API: off without webMayAsk, never calling getCurrentPosition', async () => {
+    stubNavigator(false);
+    await expect(getFreshPosition()).resolves.toEqual({ kind: 'off' });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('Permissions API throws: off without webMayAsk, reads with it', async () => {
     stubNavigator(true);
     permissionsQuery!.mockRejectedValue(new TypeError('unsupported'));
+    await expect(getFreshPosition()).resolves.toEqual({ kind: 'off' });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
     webAnswers(NOW - 1000);
-    await expect(getFreshPosition()).resolves.toMatchObject({ kind: 'ok' });
+    await expect(getFreshPosition({ webMayAsk: true })).resolves.toMatchObject({ kind: 'ok' });
+  });
+
+  it('a refusal while reading maps to off', async () => {
+    stubNavigator(false);
+    webFails(1);
+    await expect(getFreshPosition({ webMayAsk: true })).resolves.toEqual({ kind: 'off' });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
   });
 
   it('is notFound on a timeout or unavailable error', async () => {
     for (const code of [2, 3]) {
-      stubNavigator(true);
-      permissionsQuery!.mockResolvedValue({ state: 'granted' });
+      granted();
       webFails(code);
       await expect(getFreshPosition()).resolves.toEqual({ kind: 'notFound' });
     }
@@ -172,22 +206,16 @@ describe('getFreshPosition (web)', () => {
 
   it('is notFound when there is no geolocation at all', async () => {
     vi.stubGlobal('navigator', {});
-    await expect(getFreshPosition()).resolves.toEqual({ kind: 'notFound' });
+    await expect(getFreshPosition({ webMayAsk: true })).resolves.toEqual({ kind: 'notFound' });
   });
+});
 
-  it('is notFound when the position is stale or has no timestamp', async () => {
-    stubNavigator(true);
-    permissionsQuery!.mockResolvedValue({ state: 'granted' });
-    webAnswers(NOW - 120_000);
-    await expect(getFreshPosition()).resolves.toEqual({ kind: 'notFound' });
-    webAnswers(undefined);
-    await expect(getFreshPosition()).resolves.toEqual({ kind: 'notFound' });
-  });
-
-  it('clamps a slightly future timestamp to now', async () => {
-    stubNavigator(true);
-    permissionsQuery!.mockResolvedValue({ state: 'granted' });
-    webAnswers(NOW + 2000);
-    await expect(getFreshPosition()).resolves.toEqual({ kind: 'ok', coords: COORDS, at: NOW });
+describe('positionTime', () => {
+  it('is the time, clamped to now, null when missing or far ahead', () => {
+    expect(positionTime(NOW - 5)).toBe(NOW - 5);
+    expect(positionTime(NOW + 5000)).toBe(NOW);
+    expect(positionTime(NOW + 60_001)).toBeNull();
+    expect(positionTime(undefined)).toBeNull();
+    expect(positionTime(Number.NaN)).toBeNull();
   });
 });

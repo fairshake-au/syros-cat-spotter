@@ -10,6 +10,7 @@ import React, {
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { positionTime } from '@/lib/currentPosition';
 import { useDevice } from '@/context/DeviceContext';
 import {
   getLocationPermission,
@@ -58,16 +59,10 @@ interface Fix {
   at: number | null;
 }
 
-/** The position's own time; a clock ahead of ours counts as now. */
-function fixTime(timestamp: unknown): number | null {
-  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return null;
-  return Math.min(timestamp, Date.now());
-}
-
 function toFix(pos: { coords: Coords; timestamp?: unknown }): Fix {
   return {
     coords: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
-    at: fixTime(pos.timestamp),
+    at: positionTime(pos.timestamp),
   };
 }
 
@@ -78,9 +73,11 @@ async function getWebPosition(): Promise<Fix> {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve(toFix(pos)),
+      // The web time is when the answer arrives: maximumAge 0 forces a new
+      // reading, and browser timestamps aren't dependable across Safari versions.
+      (pos) => resolve({ ...toFix(pos), at: Date.now() }),
       (err) => reject(err),
-      { enableHighAccuracy: true, timeout: WEB_TIMEOUT_MS },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: WEB_TIMEOUT_MS },
     );
   });
 }
