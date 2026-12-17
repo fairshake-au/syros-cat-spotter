@@ -546,7 +546,15 @@ describe('LocationProvider coordsAt (the position\'s own time)', () => {
     });
     expect(result.current.coords).toEqual(FIX.coords);
     expect(result.current.coordsAt).toBe(T);
-    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4 });
+    // askAndLocate is the spotter asking: Android may show its "turn on location" box.
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: true });
+  });
+
+  it('native: the read on mount (or coming back to the app) never shows the "turn on location" box', async () => {
+    h.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
+    const { result } = renderHook(() => useAppLocation(), { wrapper });
+    await waitFor(() => expect(result.current.coords).toEqual(FIX.coords));
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: false });
   });
 
   it('native: a cached fix carries its own time while the fresh one is awaited', async () => {

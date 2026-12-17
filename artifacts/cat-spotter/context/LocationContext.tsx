@@ -87,15 +87,17 @@ async function getWebPosition(): Promise<Fix> {
  * getCurrentPositionAsync has no timeout on iOS and can hang indefinitely, so
  * a cached fix is shown at once when there is one (`onCached`) and the fresh
  * GPS read is capped with a hard timeout. Null = timed out with no cached fix.
+ * `tapped`: the spotter asked, so Android may show its "turn on location" box;
+ * an automatic read never shows it.
  */
-async function readNativePosition(onCached: (f: Fix) => void): Promise<Fix | null> {
+async function readNativePosition(onCached: (f: Fix) => void, tapped: boolean): Promise<Fix | null> {
   const lastKnown = await Location.getLastKnownPositionAsync({
     maxAge: CACHED_FIX_MAX_AGE_MS,
   });
   if (lastKnown) onCached(toFix(lastKnown));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pos = await Promise.race([
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: tapped }),
     new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), NATIVE_TIMEOUT_MS);
     }),
@@ -181,7 +183,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
             ? await getWebPosition()
             : await readNativePosition((f) => {
                 if (current()) applyCoords(f);
-              });
+              }, false);
         if (pos && current()) applyCoords(pos);
       } catch {
         // Allowed but no fix right now: coords stay null, nothing is asked.
@@ -270,7 +272,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         if (perm === 'granted') {
           pos = await readNativePosition((f) => {
             if (current()) applyCoords(f);
-          });
+          }, true);
           if (pos) {
             await writeLocationChoice(AsyncStorage, 'shared');
             if (current()) {

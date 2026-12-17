@@ -62,6 +62,25 @@ export function positionTime(timestamp: unknown): number | null {
   return Math.min(timestamp, now);
 }
 
+// expo-location 19's error codes (named after its exception classes) for
+// "location services are off": Android's "turn on location" box was refused,
+// or iOS's services are off.
+const SERVICES_OFF_CODES = ['ERR_LOCATION_SETTINGS_UNSATISFIED', 'ERR_LOCATION_SERVICES_DISABLED'];
+
+/**
+ * Whether a failed native reading means location is off (services off, or
+ * Android's "turn on location" box refused) rather than "no position yet".
+ */
+export async function nativeLocationIsOff(err: unknown): Promise<boolean> {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && SERVICES_OFF_CODES.includes(code)) return true;
+  try {
+    return !(await Location.hasServicesEnabledAsync());
+  } catch {
+    return false;
+  }
+}
+
 function toFresh(coords: Coords, timestamp: unknown): FreshPosition {
   const at = positionTime(timestamp);
   if (at === null || Date.now() - at > FRESH_MAX_AGE_MS) return { kind: 'notFound' };
@@ -81,9 +100,13 @@ function toFresh(coords: Coords, timestamp: unknown): FreshPosition {
  * browser that says "denied" is always `off`. The web reading's time is when
  * the answer arrives: maximumAge 0 forces a new reading, and browser
  * timestamps can't be trusted across Safari versions. Native ignores `webMayAsk`.
+ *
+ * `tapped` (native, Android): the spotter asked, so Android may show its "turn
+ * on location" box. An automatic read never shows it. Location services off,
+ * or that box refused, is `off`.
  */
 export async function getFreshPosition(
-  opts: { webMayAsk?: boolean } = {},
+  opts: { webMayAsk?: boolean; tapped?: boolean } = {},
 ): Promise<FreshPosition> {
   try {
     if (Platform.OS === 'web') {
@@ -115,13 +138,22 @@ export async function getFreshPosition(
     if (permission.status !== 'granted') return { kind: 'off' };
     // getCurrentPositionAsync has no timeout on iOS; cap it.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pos = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), FRESH_TIMEOUT_MS);
-      }),
-    ]);
-    clearTimeout(timer);
+    let pos;
+    try {
+      pos = await Promise.race([
+        Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+          mayShowUserSettingsDialog: !!opts.tapped,
+        }),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), FRESH_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (err) {
+      return (await nativeLocationIsOff(err)) ? { kind: 'off' } : { kind: 'notFound' };
+    } finally {
+      clearTimeout(timer);
+    }
     if (!pos) return { kind: 'notFound' };
     return toFresh(
       { latitude: pos.coords.latitude, longitude: pos.coords.longitude },

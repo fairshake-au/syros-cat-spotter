@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   getForegroundPermissionsAsync: vi.fn(),
   requestForegroundPermissionsAsync: vi.fn(),
   getCurrentPositionAsync: vi.fn(),
+  hasServicesEnabledAsync: vi.fn(),
 }));
 
 vi.mock('react-native', () => ({
@@ -19,6 +20,7 @@ vi.mock('expo-location', () => ({
   getForegroundPermissionsAsync: h.getForegroundPermissionsAsync,
   requestForegroundPermissionsAsync: h.requestForegroundPermissionsAsync,
   getCurrentPositionAsync: h.getCurrentPositionAsync,
+  hasServicesEnabledAsync: h.hasServicesEnabledAsync,
 }));
 
 import { getFreshPosition, positionTime } from '../currentPosition';
@@ -55,6 +57,7 @@ beforeEach(() => {
   h.getForegroundPermissionsAsync.mockReset().mockResolvedValue(GRANTED);
   h.requestForegroundPermissionsAsync.mockReset();
   h.getCurrentPositionAsync.mockReset().mockResolvedValue(nativeFix(NOW - 2000));
+  h.hasServicesEnabledAsync.mockReset().mockResolvedValue(true);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -68,7 +71,28 @@ describe('getFreshPosition (native)', () => {
       coords: COORDS,
       at: NOW - 2000,
     });
-    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4 });
+    // An automatic read never shows Android's "turn on location" box.
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: false });
+  });
+
+  it('a tap may show the "turn on location" box', async () => {
+    await getFreshPosition({ webMayAsk: true, tapped: true });
+    expect(h.getCurrentPositionAsync).toHaveBeenCalledWith({ accuracy: 4, mayShowUserSettingsDialog: true });
+  });
+
+  it.each(['ERR_LOCATION_SETTINGS_UNSATISFIED', 'ERR_LOCATION_SERVICES_DISABLED'])(
+    'is off, not notFound, when location services are off or their box is refused (%s)',
+    async (code) => {
+      h.getCurrentPositionAsync.mockRejectedValue(Object.assign(new Error('x'), { code }));
+      await expect(getFreshPosition({ tapped: true })).resolves.toEqual({ kind: 'off' });
+      await expect(getFreshPosition()).resolves.toEqual({ kind: 'off' });
+    },
+  );
+
+  it('is off when a reading fails and location services turn out to be off', async () => {
+    h.getCurrentPositionAsync.mockRejectedValue(Object.assign(new Error('x'), { code: 'ERR_CURRENT_LOCATION_IS_UNAVAILABLE' }));
+    h.hasServicesEnabledAsync.mockResolvedValue(false);
+    await expect(getFreshPosition({ tapped: true })).resolves.toEqual({ kind: 'off' });
   });
 
   it('is off when permission is not granted, and never shows the box', async () => {
@@ -92,8 +116,8 @@ describe('getFreshPosition (native)', () => {
     await expect(p).resolves.toEqual({ kind: 'notFound' });
   });
 
-  it('is notFound when the lookup throws', async () => {
-    h.getCurrentPositionAsync.mockRejectedValue(new Error('services off'));
+  it('is notFound when the lookup throws and location services are on', async () => {
+    h.getCurrentPositionAsync.mockRejectedValue(new Error('no fix'));
     await expect(getFreshPosition()).resolves.toEqual({ kind: 'notFound' });
   });
 
