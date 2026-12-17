@@ -6,7 +6,7 @@
  * timing is tested here without the screen.
  */
 import { renderHook } from '@testing-library/react';
-import { act, StrictMode, type ReactNode } from 'react';
+import React, { act, StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getFreshPosition = vi.hoisted(() => vi.fn());
