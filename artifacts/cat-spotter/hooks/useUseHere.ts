@@ -30,8 +30,10 @@ interface Input {
 }
 
 /**
- * SYC-871: what "Use where I am now" does on the Spot screen. Permission
- * denied for good answers `off` at once. If the phone was never asked, or can
+ * SYC-871: what "Use where I am now" does on the Spot screen. On a phone,
+ * permission denied for good answers `off` at once; on the web the live state
+ * is read instead, and a good reading tells the provider (`recheck`) so the
+ * screen's "location is off" help goes. If the phone was never asked, or can
  * be asked again, the tap is the spotter asking, so it asks first. One ask and
  * one reading in all: a fresh position from the ask is used, a refusal is
  * `off`, nothing is `notFound`, and only a remembered position from the ask
