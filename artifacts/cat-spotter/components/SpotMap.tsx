@@ -20,7 +20,7 @@ export interface SpotMapProps extends Pick<LocationPickerProps, 'latitude' | 'lo
   /** A new start for the map: the picker remounts there. A key on the picker,
    * not on this component, so full screen stays open. */
   startKey?: number;
-  /** The screen already shows "location is off" help, so this map doesn't repeat it. */
+  /** The page already shows "location is off" help, so this map doesn't repeat it there (full screen still does). */
   offHelpShown?: boolean;
 }
 
@@ -111,10 +111,12 @@ export function SpotMap({
     </Button>
   );
 
-  // Where the screen already shows "location is off", this stays quiet.
-  const showOff = problem === 'off' && !offHelpShown;
-  const notice =
-    problem === 'notFound' || showOff ? (
+  // In the page, where the screen already shows "location is off", this stays
+  // quiet. Never in full screen: the page's help is behind the map there.
+  const notice = (inFullScreen: boolean) => {
+    const showOff = problem === 'off' && (inFullScreen || !offHelpShown);
+    if (problem !== 'notFound' && !showOff) return null;
+    return (
       <View style={[styles.notice, { backgroundColor: colors.card }]} role="status" accessibilityLiveRegion="polite" testID="spot-map-notice">
         <Text style={[styles.noticeText, { color: colors.cardForeground }]}>
           {t(problem === 'notFound' ? 'mapLocNotFound' : Platform.OS === 'web' ? 'mapLocOffWeb' : 'locOffNative')}
@@ -126,7 +128,8 @@ export function SpotMap({
           </Button>
         )}
       </View>
-    ) : null;
+    );
+  };
 
   const picker = (pickerStyle: object | undefined, controlsTop: number) => (
     <LocationPicker
@@ -164,12 +167,12 @@ export function SpotMap({
           </View>
         </View>
       )}
-      {!expanded && notice}
+      {!expanded && notice(false)}
       {expanded && (
         <Modal visible animationType="fade" onRequestClose={() => setExpanded(false)}>
           <FullScreen
             onDone={() => setExpanded(false)}
-            controls={{ notice, useHereButton }}
+            controls={{ notice: notice(true), useHereButton }}
             renderPicker={(top) => picker(styles.fullPicker, top)}
           />
         </Modal>

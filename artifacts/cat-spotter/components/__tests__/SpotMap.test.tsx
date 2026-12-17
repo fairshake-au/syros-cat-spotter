@@ -6,7 +6,7 @@
  * the spotter moving the pin. Translation keys render as themselves.
  */
 import React, { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -341,6 +341,21 @@ describe('Use where I am now', () => {
     expect(screen.queryByText('mapLocOffWeb')).toBeNull();
     expect(screen.queryByText('locOffNative')).toBeNull();
   });
+
+  it.each(['web', 'ios'])(
+    'off in full screen says so on %s even where the page shows the help: the page is behind the map',
+    async (os) => {
+      h.os = os;
+      render(<Harness onUseHere={async () => 'off'} offHelpShown />);
+      open();
+      const full = screen.getByTestId('spot-map-full');
+      await act(async () => fireEvent.click(within(full).getByText('claimUseHere')));
+      expect(within(full).getByTestId('spot-map-notice').textContent).toContain(os === 'web' ? 'mapLocOffWeb' : 'locOffNative');
+      // Closing: the page's own help is back on screen, so the map is quiet again.
+      done();
+      expect(screen.queryByTestId('spot-map-notice')).toBeNull();
+    },
+  );
 
   it('notFound still shows where the off help is on screen', async () => {
     render(<Harness onUseHere={async () => 'notFound'} offHelpShown />);
