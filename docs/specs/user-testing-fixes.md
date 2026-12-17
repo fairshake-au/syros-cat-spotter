@@ -5,6 +5,7 @@ title: User-testing fixes for Home, photos and the map
 revision: Draft 1
 stage: draft
 date: 2026-12-17
+page: https://claude.ai/artifact/G1fYPAVADfzDM7gGjkSCkn
 source: docs/specs/user-testing-fixes.md
 summary: >
   The three squares on Home open what they count. You can open your photo full
