@@ -404,6 +404,8 @@ export default function SpotScreen() {
   // stale ask finishing can't clear a newer one.
   const [askFrom, setAskFrom] = useState<AskFrom>(null);
   const askTokenRef = React.useRef(0);
+  // Counts asks, so each gets its own hold time (hooks/useAskHold.ts).
+  const [askSeq, setAskSeq] = useState(0);
   // The photo the 'auto-ask' already asked for: once per photo, never a loop.
   const autoAskedPhotoRef = React.useRef<PickedPhoto | null>(null);
   const rawLocationAsk = locationAskView({
@@ -421,7 +423,7 @@ export default function SpotScreen() {
   // Only a current position ends the hold; an old one doesn't count.
   // SYC-871: never once the map has a start for this photo (the tab coming
   // back on Safari can start an automatic ask), and never past MAP_START_WAIT_MS.
-  const askHoldOver = useAskHold(askFrom);
+  const askHoldOver = useAskHold(askFrom, askSeq);
   const locationAsk = effectiveLocationAsk({
     raw: rawLocationAsk,
     askFrom,
@@ -432,6 +434,7 @@ export default function SpotScreen() {
   const trackAsk = React.useCallback((from: Exclude<AskFrom, null>, ask: Promise<unknown>) => {
     const token = ++askTokenRef.current;
     setAskFrom(from);
+    setAskSeq((n) => n + 1);
     setLookedThisPhoto(true);
     void ask.finally(() => {
       if (askTokenRef.current === token) setAskFrom(null);

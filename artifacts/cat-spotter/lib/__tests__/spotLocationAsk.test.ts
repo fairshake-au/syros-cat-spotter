@@ -76,7 +76,9 @@ describe('the Spot screen location card', () => {
     );
     expect(source).toMatch(/view=\{locationAsk\}/);
     // SYC-871: the hold has its own time per ask (hooks/useAskHold.ts).
-    expect(source).toMatch(/const askHoldOver = useAskHold\(askFrom\);/);
+    expect(source).toMatch(/const askHoldOver = useAskHold\(askFrom, askSeq\);/);
+    // Each ask gets its own hold time.
+    expect(between('const trackAsk = ', 'const onUseWhereIAm = ')).toMatch(/setAskSeq\(\(n\) => n \+ 1\)/);
   });
 
   it('keeps "Check for matches" off while the view is held, so a hidden pin is never sent', () => {

@@ -15,12 +15,12 @@ afterEach(() => vi.useRealTimers());
 
 describe('useAskHold', () => {
   it('is not over while nothing is asked', () => {
-    const { result } = renderHook(() => useAskHold(null));
+    const { result } = renderHook(() => useAskHold(null, 0));
     expect(result.current).toBe(false);
   });
 
   it.each(['card', 'auto'] as const)('an ask from %s is over after MAP_START_WAIT_MS, not before', (from) => {
-    const { result } = renderHook(() => useAskHold(from));
+    const { result } = renderHook(() => useAskHold(from, 1));
     act(() => vi.advanceTimersByTime(MAP_START_WAIT_MS - 1));
     expect(result.current).toBe(false);
     act(() => vi.advanceTimersByTime(1));
@@ -28,16 +28,30 @@ describe('useAskHold', () => {
   });
 
   it('a new ask starts its own time', () => {
-    const { result, rerender } = renderHook(({ from }: { from: AskFrom }) => useAskHold(from), {
-      initialProps: { from: 'auto' as AskFrom },
+    const { result, rerender } = renderHook(({ from, seq }: { from: AskFrom; seq: number }) => useAskHold(from, seq), {
+      initialProps: { from: 'auto' as AskFrom, seq: 1 },
     });
     act(() => vi.advanceTimersByTime(MAP_START_WAIT_MS));
     expect(result.current).toBe(true);
-    rerender({ from: null });
+    rerender({ from: null, seq: 1 });
     expect(result.current).toBe(false);
-    rerender({ from: 'card' });
+    rerender({ from: 'card', seq: 2 });
     expect(result.current).toBe(false);
     act(() => vi.advanceTimersByTime(MAP_START_WAIT_MS));
+    expect(result.current).toBe(true);
+  });
+
+  it('two asks in a row from the same place each get their own time (re-review 4)', () => {
+    const { result, rerender } = renderHook(({ from, seq }: { from: AskFrom; seq: number }) => useAskHold(from, seq), {
+      initialProps: { from: 'auto' as AskFrom, seq: 1 },
+    });
+    act(() => vi.advanceTimersByTime(MAP_START_WAIT_MS - 1000));
+    rerender({ from: 'auto', seq: 2 });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(false);
+    act(() => vi.advanceTimersByTime(MAP_START_WAIT_MS - 1001));
+    expect(result.current).toBe(false);
+    act(() => vi.advanceTimersByTime(1));
     expect(result.current).toBe(true);
   });
 });
