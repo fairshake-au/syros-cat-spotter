@@ -55,7 +55,7 @@ export default function CatalogScreen() {
   const colors = useColors();
   const { t, language } = useLanguage();
   const router = useRouter();
-  // "Spotted" and "First finds" on Home open this screen with ?filter=.
+  // "Spotted", "First finds" and "See all" on Home open this screen with ?filter=.
   const params = useLocalSearchParams<{ filter?: string }>();
   const insets = useSafeAreaInsets();
   const bannerReserve = useBannerAreaReserve();
@@ -99,7 +99,7 @@ export default function CatalogScreen() {
   // Tab screens stay mounted and the param sticks, so it is used up once applied;
   // otherwise a second tap from Home would not change it and nothing would happen.
   useEffect(() => {
-    if (params.filter === 'spotted' || params.filter === 'firstFinds') {
+    if (params.filter === 'all' || params.filter === 'spotted' || params.filter === 'firstFinds') {
       setFilter(params.filter);
       setSearch('');
       router.setParams({ filter: undefined });

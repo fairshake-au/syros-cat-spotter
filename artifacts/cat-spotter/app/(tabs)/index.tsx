@@ -292,7 +292,7 @@ export default function HomeScreen() {
               {displayUpperCase(t(stripHeadingKey(!!coords, nearby)))}
             </Text>
             <Pressable
-              onPress={() => router.push('/cats')}
+              onPress={() => router.push('/cats?filter=all')}
               accessibilityRole="button"
               style={styles.seeAllHit}
             >

@@ -288,3 +288,11 @@ describe('SYC-869: the three squares are buttons', () => {
     }
   });
 });
+
+describe('SYC-869: See all asks for every cat', () => {
+  it('See all opens the Cat-alogue on All, so a square\'s filter does not stick', () => {
+    render(<HomeScreen />);
+    fireEvent.click(screen.getByText('seeAll'));
+    expect(h.push).toHaveBeenCalledWith('/cats?filter=all');
+  });
+});

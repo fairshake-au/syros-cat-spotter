@@ -416,6 +416,22 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     expect(h.setParams).toHaveBeenCalledTimes(2);
   });
 
+  it('?filter=all puts the list back on All, clears the search box and uses the parameter up', () => {
+    h.params = { filter: 'firstFinds' };
+    const { rerender } = render(<CatalogScreen />);
+    expect(cardIds()).toEqual(['1']);
+    h.params = {};
+    rerender(<CatalogScreen />);
+    search('Cat');
+    h.setParams.mockClear();
+    h.params = { filter: 'all' };
+    rerender(<CatalogScreen />);
+    expect(cardIds().length).toBe(4);
+    expect(selected('filterAll')).toBe(true);
+    expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
+    expect(h.setParams).toHaveBeenCalledWith({ filter: undefined });
+  });
+
   it('an unknown value shows All and is ignored', () => {
     h.params = { filter: 'bogus' };
     render(<CatalogScreen />);
