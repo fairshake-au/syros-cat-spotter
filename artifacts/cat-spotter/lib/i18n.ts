@@ -1484,7 +1484,7 @@ const el: Dict = {
   statFirstFinds: 'Πρώτες ανακαλύψεις',
   statBadges: 'Διακρίσεις',
   statSpottedHint: 'Ανοίγει τις γάτες που έχεις εντοπίσει.',
-  statFirstFindsHint: 'Ανοίγει τις γάτες που ανακάλυψες πρώτη φορά.',
+  statFirstFindsHint: 'Ανοίγει τις γάτες που δεν είχε βρει κανείς πριν από εσένα.',
   statBadgesHint: 'Ανοίγει τις διακρίσεις σου.',
   seeAll: 'Όλες',
   catalogTitle: 'Γατά-λογος 🐱',
