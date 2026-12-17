@@ -149,8 +149,8 @@ describe('the Spot screen map start', () => {
     expect(sheet).toMatch(/onUseHere=\{\(\) => onUseHere\(true\)\}/);
     expect(sheet).toMatch(/onYes=\{placeCheck\.yes\}/);
     expect(sheet).toMatch(/onClose=\{closePlaceCheck\}/);
-    // The spotter placed the pin, or has location off: "we couldn't find you" would be untrue.
-    expect(sheet).toMatch(/pinChosenByYou=\{[^}]*locationAsk === 'link'[^}]*'off-native'[^}]*'off-web'/);
+    // What it says is worked out by placeCheckWording (tested by value in mapStart.test.ts).
+    expect(sheet).toMatch(/wording=\{placeCheckWording\(\{/);
   });
 
   it('SYC-871: closing the question drops a lookup the question started, and frees the map\'s button', () => {

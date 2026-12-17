@@ -170,3 +170,30 @@ export function needsHelpCoords(
 export function shouldAskPlace(start: ReadyMapStart | null, touched: boolean): boolean {
   return start?.origin === 'town' && !touched;
 }
+
+export interface PlaceWordingInput {
+  source: PickSource;
+  /** The app looked for the spotter for this photo: location was allowed (so the
+   * phone was read), or an ask, or "Use where I am now", ran for it. */
+  looked: boolean;
+  /** Location is refused now. */
+  refused: boolean;
+  /** The spotter chose to put the pin on the map themselves, for this photo. */
+  choseMap: boolean;
+  /** The newest position the phone gave, of any age, if any. */
+  position: { coords: MapStartCoords } | null;
+}
+
+/**
+ * SYC-871: what "Did you see the cat here?" says about the Ermoupoli pin.
+ * `notFound` ("We couldn't find where you are") only when the app actually
+ * tried to find the spotter for this photo and failed; otherwise `started`
+ * ("We started the pin in the middle of Ermoupoli"): a library photo, a phone
+ * position off Syros, the spotter choosing the map, location off, or nothing
+ * looked for at all.
+ */
+export function placeCheckWording({ source, looked, refused, choseMap, position }: PlaceWordingInput): 'notFound' | 'started' {
+  if (source === 'library' || choseMap || refused || !looked) return 'started';
+  if (position && !isOnSyros(position.coords.latitude, position.coords.longitude)) return 'started';
+  return 'notFound';
+}

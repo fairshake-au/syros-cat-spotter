@@ -15,6 +15,7 @@ import {
   positionIsCurrent,
   resolveMapStart,
   shouldAskPlace,
+  placeCheckWording,
   PHONE_CURRENT_MS,
   LAST_POSITION_MAX_MS,
   type MapStartInput,
@@ -504,5 +505,51 @@ describe('shouldAskPlace (SYC-871: "Did you see the cat here?")', () => {
   });
   it('does not ask while there is no start yet', () => {
     expect(shouldAskPlace(null, false)).toBe(false);
+  });
+});
+
+describe('placeCheckWording (SYC-871: what "Did you see the cat here?" says, by real state)', () => {
+  // The question only shows for an untouched Ermoupoli start; this is what its
+  // line says. "We couldn't find where you are" only when the app looked for
+  // the spotter for this photo and failed.
+  const base = {
+    source: 'camera' as const,
+    looked: true,
+    refused: false,
+    choseMap: false,
+    position: null as { coords: { latitude: number; longitude: number } } | null,
+  };
+
+  it('the app looked (location allowed) and found nothing: could not find you', () => {
+    expect(placeCheckWording(base)).toBe('notFound');
+  });
+
+  it('the app looked and found only a position too old to use, on Syros: could not find you', () => {
+    expect(placeCheckWording({ ...base, position: { coords: SYROS_FIX } })).toBe('notFound');
+  });
+
+  it('a library photo: we started the pin, whatever the phone did', () => {
+    expect(placeCheckWording({ ...base, source: 'library' })).toBe('started');
+    expect(placeCheckWording({ ...base, source: 'library', position: { coords: SYROS_FIX } })).toBe('started');
+  });
+
+  it('a phone position off Syros: we started the pin (we did find the phone)', () => {
+    expect(placeCheckWording({ ...base, position: { coords: MUNICH } })).toBe('started');
+  });
+
+  it('the spotter chose to put the pin on the map: we started the pin', () => {
+    expect(placeCheckWording({ ...base, choseMap: true })).toBe('started');
+  });
+
+  it('location off: we started the pin', () => {
+    expect(placeCheckWording({ ...base, refused: true })).toBe('started');
+  });
+
+  it('the app never looked (location never allowed, nothing asked): we started the pin', () => {
+    expect(placeCheckWording({ ...base, looked: false })).toBe('started');
+  });
+
+  it('the live view counts like the camera', () => {
+    expect(placeCheckWording({ ...base, source: 'live' })).toBe('notFound');
   });
 });

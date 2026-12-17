@@ -54,7 +54,7 @@ const noop = () => {};
 function sheet(props: Partial<React.ComponentProps<typeof PlaceCheckSheet>> = {}) {
   return (
     <PlaceCheckSheet
-      pinChosenByYou={false}
+      wording="notFound"
       busy={false}
       onYes={noop}
       onUseHere={async () => 'ok'}
@@ -83,8 +83,8 @@ describe('the words', () => {
     expect(screen.getByText('Yes, it was here')).toBeTruthy();
   });
 
-  it('does not say "we couldn\'t find where you are" when the spotter placed the pin or has location off', () => {
-    render(sheet({ pinChosenByYou: true }));
+  it('does not say "we couldn\'t find where you are" when the app did not fail to find the spotter', () => {
+    render(sheet({ wording: 'started' }));
     expect(screen.getByTestId('place-check-body').textContent).toBe('We started the pin in the middle of Ermoupoli.');
   });
 

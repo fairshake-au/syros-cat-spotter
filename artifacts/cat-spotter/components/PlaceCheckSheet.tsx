@@ -21,14 +21,15 @@ import type { UseHereAnswer } from '@/hooks/useUseHere';
  * The sheet is mounted only while open, so each ask starts clean.
  */
 export function PlaceCheckSheet({
-  pinChosenByYou,
+  wording,
   busy,
   onYes,
   onUseHere,
   onClose,
 }: {
-  /** The spotter placed the pin themselves, or has location off: "we couldn't find you" would be untrue. */
-  pinChosenByYou: boolean;
+  /** What the line says (lib/mapStart.ts placeCheckWording): "we couldn't find
+   * where you are" only when the app tried for this photo and failed. */
+  wording: 'notFound' | 'started';
   /** The map's own "Use where I am now" is looking. */
   busy: boolean;
   onYes: () => void;
@@ -101,7 +102,7 @@ export function PlaceCheckSheet({
               {title}
             </Text>
             <Text testID="place-check-body" style={[styles.text, { color: colors.mutedForeground }]}>
-              {t(pinChosenByYou ? 'placeCheckBodyStarted' : 'placeCheckBody')}
+              {t(wording === 'notFound' ? 'placeCheckBody' : 'placeCheckBodyStarted')}
             </Text>
             <Button variant="accent" size="lg" block wrapLabel testID="place-check-move" onPress={onClose}>
               {t('placeCheckMove')}

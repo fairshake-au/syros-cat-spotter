@@ -121,6 +121,7 @@ import {
   canCheckForMatches,
   mapStartHintKey,
   needsHelpCoords,
+  placeCheckWording,
   positionIsCurrent,
   resolveMapStart,
   type PickSource,
@@ -378,6 +379,11 @@ export default function SpotScreen() {
   // SYC-524: whether the spotter answered the location card (either button,
   // or the small link) for this photo. Reset in resetMapStart.
   const [answeredThisPhoto, setAnsweredThisPhoto] = useState(false);
+  // SYC-871: for this photo, whether the app looked for the spotter (an ask,
+  // or "Use where I am now"), and whether they chose to place the pin
+  // themselves. They decide what "Did you see the cat here?" says.
+  const [lookedThisPhoto, setLookedThisPhoto] = useState(false);
+  const [choseMapThisPhoto, setChoseMapThisPhoto] = useState(false);
   // Where a running ask started ('auto' = straight after the photo), so its
   // button can say "Getting your location…" and the map holds. A token, so a
   // stale ask finishing can't clear a newer one.
@@ -406,6 +412,7 @@ export default function SpotScreen() {
   const trackAsk = React.useCallback((from: Exclude<AskFrom, null>, ask: Promise<unknown>) => {
     const token = ++askTokenRef.current;
     setAskFrom(from);
+    setLookedThisPhoto(true);
     void ask.finally(() => {
       if (askTokenRef.current === token) setAskFrom(null);
     });
@@ -429,6 +436,7 @@ export default function SpotScreen() {
     setAskFrom(null);
     chooseMap();
     setAnsweredThisPhoto(true);
+    setChoseMapThisPhoto(true);
   };
   const openLocationSettings = () => {
     // Nothing better to offer if the phone can't open them: the map works.
@@ -484,6 +492,7 @@ export default function SpotScreen() {
   const sheetRunRef = React.useRef<number | null>(null);
   const onUseHere = async (fromSheet = false): Promise<UseHereAnswer> => {
     if (useHereActiveRef.current !== null) return 'ok';
+    setLookedThisPhoto(true);
     const id = ++useHereSeqRef.current;
     useHereActiveRef.current = id;
     sheetRunRef.current = fromSheet ? id : null;
@@ -516,6 +525,8 @@ export default function SpotScreen() {
     sheetRunRef.current = null;
     // SYC-524: each new photo gets its own answer to the location card.
     setAnsweredThisPhoto(false);
+    setLookedThisPhoto(false);
+    setChoseMapThisPhoto(false);
     askTokenRef.current += 1;
     setAskFrom(null);
   };
@@ -1870,9 +1881,14 @@ export default function SpotScreen() {
             </Button>
             {placeCheck.open && (
               <PlaceCheckSheet
-                pinChosenByYou={
-                  locationAsk === 'link' || locationAsk === 'off-native' || locationAsk === 'off-web'
-                }
+                wording={placeCheckWording({
+                  source: pickSource ?? 'library',
+                  // Allowed: the phone was read for this photo (the provider or its own lookup).
+                  looked: permission === 'granted' || lookedThisPhoto,
+                  refused: permission === 'denied-final' || permission === 'denied-can-ask',
+                  choseMap: choseMapThisPhoto,
+                  position,
+                })}
                 busy={useHereRunning}
                 onUseHere={() => onUseHere(true)}
                 onYes={placeCheck.yes}
