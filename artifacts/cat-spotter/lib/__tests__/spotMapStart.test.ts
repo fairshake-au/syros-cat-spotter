@@ -79,7 +79,15 @@ describe('the Spot screen map start', () => {
 
   it('starts afresh on a new photo, a retake and a discard', () => {
     const reset = between('const resetMapStart = ', 'const setFirstPhoto = (');
-    for (const step of [/setMapStart\(null\)/, /setMapWaitedMs\(0\)/, /setMapTouched\(false\)/, /setPickedCoords\(null\)/]) {
+    for (const step of [
+      /setMapStart\(null\)/,
+      /setMapWaitedMs\(0\)/,
+      /setMapTouched\(false\)/,
+      /setPickedCoords\(null\)/,
+      // SYC-871: a lookup for the old photo must not hold back the new one's start.
+      /setUseHereRunning\(false\)/,
+      /useHereActiveRef\.current = null/,
+    ]) {
       expect(reset).toMatch(step);
     }
     expect(between('const setFirstPhoto = (', 'const retakeFirstPhoto = ')).toMatch(/resetMapStart\(\);/);
@@ -130,7 +138,8 @@ describe('the Spot screen map start', () => {
   it('SYC-871: while the lookup runs the start effect replaces no existing start', () => {
     const run = between('const onUseHere = async', '/** A new photo, a retake');
     expect(run).toMatch(/setUseHereRunning\(true\)/);
-    expect(run).toMatch(/finally \{\s*setUseHereRunning\(false\)/);
+    // Only the run that is still current clears it: an old photo's lookup ending late changes nothing.
+    expect(run).toMatch(/finally \{\s*if \(useHereActiveRef\.current === id\) \{\s*useHereActiveRef\.current = null;\s*setUseHereRunning\(false\);/);
     const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
     expect(effect).toMatch(/if \(useHereRunning && mapStart\) return;/);
     expect(effect).toMatch(/\}, \[[^\]]*useHereRunning[^\]]*\]\);/);

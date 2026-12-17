@@ -7,6 +7,7 @@ import { Button } from '@/components/purropolis/Button';
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
 import { registerModalOpen } from '@/lib/modalVisibility';
+import { SHEET_MAX_WIDTH } from '@/lib/appColumn';
 import { fonts, fontSizes, spacing } from '@/constants/theme';
 
 export type UseHereAnswer = 'ok' | 'off' | 'notFound';
@@ -198,14 +199,17 @@ function FullScreen({
         pointerEvents="box-none"
         style={[styles.fullControls, { paddingBottom: Math.max(insets.bottom, 0) + ABOVE_CREDIT }]}
       >
-        {controls.notice}
-        {/* In the flow, between the notice and Done: nothing overlaps. */}
-        <View style={styles.fullUseHere} testID="spot-map-full-use-here">
-          {controls.useHereButton}
+        {/* A column no wider than a sheet, centred: Done was the width of a desktop window. */}
+        <View style={styles.fullColumn} testID="spot-map-full-controls">
+          {controls.notice}
+          {/* In the flow, between the notice and Done: nothing overlaps. */}
+          <View style={styles.fullUseHere} testID="spot-map-full-use-here">
+            {controls.useHereButton}
+          </View>
+          <Button variant="accent" size="lg" block onPress={onDone} testID="spot-map-done">
+            {t('claimDone')}
+          </Button>
         </View>
-        <Button variant="accent" size="lg" block onPress={onDone} testID="spot-map-done">
-          {t('claimDone')}
-        </Button>
       </View>
     </View>
   );
@@ -233,6 +237,6 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
     paddingHorizontal: spacing[4],
-    gap: COLUMN_GAP,
   },
+  fullColumn: { width: '100%', maxWidth: SHEET_MAX_WIDTH, alignSelf: 'center', gap: COLUMN_GAP },
 });

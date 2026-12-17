@@ -74,6 +74,7 @@ vi.mock('@/components/LocationPicker', () => ({
 }));
 
 import { SpotMap, type SpotMapProps } from '../SpotMap';
+import { SHEET_MAX_WIDTH } from '@/lib/appColumn';
 
 const START = { latitude: 37.4448, longitude: 24.9425 };
 
@@ -201,6 +202,17 @@ describe('full screen', () => {
     const doneBtn = screen.getByTestId('spot-map-done');
     expect(wrap.contains(screen.getByTestId('spot-map-use-here'))).toBe(true);
     expect(wrap.compareDocumentPosition(doneBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('caps the controls at the sheet width and centres them (Done was 1,408px wide on a desktop browser)', () => {
+    render(<Harness />);
+    open();
+    const column = screen.getByTestId('spot-map-full-controls');
+    const style = getComputedStyle(column);
+    expect(style.maxWidth).toBe(`${SHEET_MAX_WIDTH}px`);
+    expect(style.alignSelf).toBe('center');
+    expect(column.contains(screen.getByTestId('spot-map-done'))).toBe(true);
+    expect(column.contains(screen.getByTestId('spot-map-full-use-here'))).toBe(true);
   });
 
   it('puts a notice above the button, also in the flow', async () => {

@@ -41,7 +41,7 @@ import {
 } from '@/lib/photoUpload';
 import { useAppLocation } from '@/context/LocationContext';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
-import { useUseHere } from '@/hooks/useUseHere';
+import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SpotMap } from '@/components/SpotMap';
 import { WaitingCard } from '@/components/WaitingCard';
@@ -496,12 +496,23 @@ export default function SpotScreen() {
     onFound: onUseHereFound,
   });
   // While it runs, a position the ask brings in must not move the pin first.
-  const onUseHere = async () => {
+  // One lookup at a time between the map's button and the question's. A new
+  // photo clears it (resetMapStart), so an old photo's lookup can't hold back
+  // the new one's start, and its late end clears nothing.
+  const useHereActiveRef = React.useRef<number | null>(null);
+  const useHereSeqRef = React.useRef(0);
+  const onUseHere = async (): Promise<UseHereAnswer> => {
+    if (useHereActiveRef.current !== null) return 'ok';
+    const id = ++useHereSeqRef.current;
+    useHereActiveRef.current = id;
     setUseHereRunning(true);
     try {
       return await lookUpHere();
     } finally {
-      setUseHereRunning(false);
+      if (useHereActiveRef.current === id) {
+        useHereActiveRef.current = null;
+        setUseHereRunning(false);
+      }
     }
   };
   /** A new photo, a retake or a discard: the map starts afresh. */
@@ -510,6 +521,8 @@ export default function SpotScreen() {
     setMapWaitedMs(0);
     setMapTouched(false);
     setPickedCoords(null);
+    setUseHereRunning(false);
+    useHereActiveRef.current = null;
     // SYC-524: each new photo gets its own answer to the location card.
     setAnsweredThisPhoto(false);
     askTokenRef.current += 1;
