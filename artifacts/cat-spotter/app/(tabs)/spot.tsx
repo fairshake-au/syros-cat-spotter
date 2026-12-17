@@ -1686,6 +1686,9 @@ export default function SpotScreen() {
     markTouched: () => setMapTouched(true),
   });
 
+  // SYC-871: the map has its own "Use where I am now", so the small link that
+  // did the same job is hidden while the map is on screen.
+  const mapShown = !waitChoice && !!pickedCoords && locationAsk !== 'card';
   const closePlaceCheck = () => {
     dropSheetLookup();
     placeCheck.close();
@@ -1837,7 +1840,7 @@ export default function SpotScreen() {
               {!waitChoice &&
                 askFrom !== 'auto' &&
                 (locationAsk === 'card' ||
-                  locationAsk === 'link' ||
+                  (locationAsk === 'link' && !mapShown) ||
                   locationAsk === 'off-native' ||
                   locationAsk === 'off-web') && (
                   <LocationAskCard

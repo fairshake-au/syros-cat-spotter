@@ -93,6 +93,16 @@ describe('the Spot screen location card', () => {
     expect(where).toMatch(/askFrom !== 'auto'/);
   });
 
+  // SYC-871: the map has its own "Use where I am now"; the small "Use where I am"
+  // link beside it did the same job. The card and the "location is off" help stay.
+  it('hides the small link whenever the map is on screen, and keeps the card and the off help', () => {
+    expect(source).toMatch(/const mapShown = !waitChoice && !!pickedCoords && locationAsk !== 'card';/);
+    const where = between("{t('whereDidYouSeeIt')}", '<LocationAskCard');
+    expect(where).toMatch(
+      /\(locationAsk === 'card' \|\|\s*\(locationAsk === 'link' && !mapShown\) \|\|\s*locationAsk === 'off-native' \|\|\s*locationAsk === 'off-web'\)/,
+    );
+  });
+
   it('tells the map start what the screen shows', () => {
     expect(between('resolveMapStart({', '}),')).toMatch(/ask: locationAsk,/);
   });
