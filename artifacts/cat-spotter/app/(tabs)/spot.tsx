@@ -41,8 +41,9 @@ import {
 } from '@/lib/photoUpload';
 import { useAppLocation } from '@/context/LocationContext';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
+import { useUseHere } from '@/hooks/useUseHere';
 import { OfflineBanner } from '@/components/OfflineBanner';
-import { LocationPicker } from '@/components/LocationPicker';
+import { SpotMap } from '@/components/SpotMap';
 import { WaitingCard } from '@/components/WaitingCard';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { athensDay } from '@/lib/athensDay';
@@ -367,7 +368,7 @@ export default function SpotScreen() {
   const [pickSource, setPickSource] = useState<PickSource | null>(null);
   const [mapStart, setMapStart] = useState<ReadyMapStart | null>(null);
   // Bumped with every new start, so the map remounts there: it positions
-  // itself from its first coordinates only (LocationPicker.tsx).
+  // itself from its first coordinates only (SpotMap's picker).
   const [mapStartKey, setMapStartKey] = useState(0);
   // Whether the spotter has moved the map since it started. Until then an
   // Ermoupoli start gives way to a late phone fix on Syros.
@@ -470,6 +471,22 @@ export default function SpotScreen() {
     if (mapStart && isSpotterMove(mapStart.coords, next)) setMapTouched(true);
     setPickedCoords(next);
   };
+  // SYC-871: "Use where I am now". A good answer is a new start from the phone
+  // (even if the pin had been moved, and even off Syros) and the map is
+  // re-centred there. Nothing here counts as the spotter moving the pin.
+  const onUseHereFound = (here: { latitude: number; longitude: number }) => {
+    setMapStart({ status: 'ready', coords: here, origin: 'phone' });
+    setMapStartKey((k) => k + 1);
+    setPickedCoords(here);
+    setMapTouched(false);
+  };
+  const onUseHere = useUseHere({
+    photo,
+    sending: submitting || waitChoice !== null,
+    permission,
+    askAndLocate,
+    onFound: onUseHereFound,
+  });
   /** A new photo, a retake or a discard: the map starts afresh. */
   const resetMapStart = () => {
     setMapStart(null);
@@ -1771,11 +1788,13 @@ export default function SpotScreen() {
               {shouldShowWaitingCard({ waiting: waitChoice !== null }) && waitChoice ? (
                 <WaitingCard choice={waitChoice} progress={waitProgress} t={t} />
               ) : pickedCoords && locationAsk !== 'card' && (
-                <LocationPicker
-                  key={mapStartKey}
+                <SpotMap
+                  startKey={mapStartKey}
                   latitude={pickedCoords.latitude}
                   longitude={pickedCoords.longitude}
                   onChange={onMapMoved}
+                  onUseHere={onUseHere}
+                  offHelpShown={locationAsk === 'off-native' || locationAsk === 'off-web'}
                   pinColor={colors.accent}
                   style={styles.locationPicker}
                 />

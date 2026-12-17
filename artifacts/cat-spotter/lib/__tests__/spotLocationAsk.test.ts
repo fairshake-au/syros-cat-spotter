@@ -85,7 +85,7 @@ describe('the Spot screen location card', () => {
   });
 
   it('hides the map and its pin while the card shows (F3)', () => {
-    expect(source).toMatch(/\) : pickedCoords && locationAsk !== 'card' && \(\s*<LocationPicker/);
+    expect(source).toMatch(/\) : pickedCoords && locationAsk !== 'card' && \(\s*<SpotMap/);
   });
 
   it('shows no card UI during the automatic ask: the phone\'s box is the UI (F4)', () => {
@@ -112,7 +112,7 @@ describe('the Spot screen location card', () => {
   });
 
   it('shows the card under "Where did you see it?", above the map', () => {
-    const where = between("{t('whereDidYouSeeIt')}", '<LocationPicker');
+    const where = between("{t('whereDidYouSeeIt')}", '<SpotMap');
     expect(where).toMatch(/<LocationAskCard\s/);
     expect(where).toMatch(/onUse=\{onUseWhereIAm\}/);
     expect(where).toMatch(/onMap=\{onPutPinOnMap\}/);

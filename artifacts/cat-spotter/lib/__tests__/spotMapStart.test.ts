@@ -33,7 +33,9 @@ describe('the Spot screen map start', () => {
   });
 
   it('remounts the map with each new start, so the map actually moves there', () => {
-    expect(source).toMatch(/<LocationPicker\s+key=\{mapStartKey\}/);
+    // The key goes on the picker inside SpotMap (startKey), not on SpotMap, so
+    // full screen stays open when a new start arrives.
+    expect(source).toMatch(/<SpotMap\s+startKey=\{mapStartKey\}/);
     const effect = between('const next = nextMapStart(', 'const onMapMoved = ');
     expect(effect).toMatch(/setMapStartKey\(\(k\) => k \+ 1\)/);
   });
@@ -99,5 +101,30 @@ describe('the Spot screen map start', () => {
 
   it('gives "This cat needs help" no place while the map sits on an unmoved Ermoupoli start (review M1)', () => {
     expect(source).toMatch(/handoff=\{\{ photo, coords: needsHelpCoords\(mapStart, pickedCoords, mapTouched\) \}\}/);
+  });
+
+  it('SYC-871: Use where I am now makes a phone start, even if the pin had been moved, and re-centres the map', () => {
+    const found = between('const onUseHereFound = ', 'const onUseHere = ');
+    expect(found).toMatch(/setMapStart\(\{ status: 'ready', coords: here, origin: 'phone' \}\)/);
+    expect(found).toMatch(/setMapStartKey\(\(k\) => k \+ 1\)/);
+    expect(found).toMatch(/setPickedCoords\(here\)/);
+    // A new start from the phone: the pin is where the phone is, not moved.
+    expect(found).toMatch(/setMapTouched\(false\)/);
+  });
+
+  it('SYC-871: the button answers for its photo and for a spot that is not being sent', () => {
+    expect(source).toMatch(
+      /const onUseHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
+    );
+    expect(source).toMatch(/onUseHere=\{onUseHere\}/);
+  });
+
+  it('SYC-871: the map says location is off only where the screen does not already', () => {
+    expect(source).toMatch(/offHelpShown=\{locationAsk === 'off-native' \|\| locationAsk === 'off-web'\}/);
+  });
+
+  it('SYC-871: New spot uses SpotMap, and no other screen does', () => {
+    expect(source).not.toMatch(/<LocationPicker/);
+    expect(source).toMatch(/import \{ SpotMap \} from '@\/components\/SpotMap'/);
   });
 });
