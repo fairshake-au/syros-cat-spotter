@@ -137,6 +137,23 @@ describe('StatTile as a button (SYC-869)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('the button keeps the tile\'s own colour, padding and the caller\'s style', () => {
+    const plain = render(<StatTile value={3} label="Spotted" tone="terra" style={{ marginTop: 9 }} />);
+    const tile = plain.container.firstElementChild as HTMLElement;
+    cleanup();
+    const { getByRole } = render(
+      <StatTile value={3} label="Spotted" tone="terra" style={{ marginTop: 9 }} onPress={() => {}} />,
+    );
+    const button = getByRole('button');
+    expect(tile.style.backgroundColor).not.toBe('');
+    expect(button.style.backgroundColor).toBe(tile.style.backgroundColor);
+    expect(button.style.marginTop).toBe('9px');
+    // Padding, radius and minimum width come from the tile's StyleSheet classes.
+    const classes = tile.className.split(/\s+/).filter(Boolean);
+    expect(classes.length).toBeGreaterThan(0);
+    for (const c of classes) expect(button.className.split(/\s+/)).toContain(c);
+  });
+
   it('a dash is spoken as just the label', () => {
     const { getByRole } = render(<StatTile value="—" label="Badges" onPress={() => {}} />);
     expect(getByRole('button').getAttribute('aria-label')).toBe('Badges');

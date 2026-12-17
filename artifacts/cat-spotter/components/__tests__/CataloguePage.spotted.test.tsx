@@ -427,6 +427,16 @@ describe('Spotted and First finds filters, and the ?filter= link from Home (SYC-
     await waitFor(() => expect(h.setParams).toHaveBeenCalledWith({ filter: undefined }));
   });
 
+  it.each(['spotted', 'firstFinds', 'all'])('arriving with ?filter=%s clears a search that was really typed', (value) => {
+    const { rerender } = render(<CatalogScreen />);
+    search('zzz');
+    expect(cardIds()).toEqual([]);
+    h.params = { filter: value };
+    rerender(<CatalogScreen />);
+    expect((screen.getByPlaceholderText('catalogSearchPlaceholder') as HTMLInputElement).value).toBe('');
+    expect(cardIds().length).toBeGreaterThan(0);
+  });
+
   it('the same parameter sent twice sets the filter both times', async () => {
     const { rerender } = render(<CatalogScreen />);
     h.params = { filter: 'firstFinds' };
