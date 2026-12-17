@@ -44,6 +44,8 @@ import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SpotMap } from '@/components/SpotMap';
+import { PlaceCheckSheet } from '@/components/PlaceCheckSheet';
+import { usePlaceCheck } from '@/hooks/usePlaceCheck';
 import { WaitingCard } from '@/components/WaitingCard';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { athensDay } from '@/lib/athensDay';
@@ -1656,6 +1658,17 @@ export default function SpotScreen() {
     </View>
   );
 
+  // SYC-871: an untouched Ermoupoli pin is asked about before anything is sent,
+  // saved or queued (lib/mapStart.ts shouldAskPlace). Yes counts as the spotter
+  // placing the pin, then sends what Check for matches would have sent.
+  const placeCheck = usePlaceCheck({
+    photo,
+    start: mapStart,
+    touched: mapTouched,
+    send: submit,
+    markTouched: () => setMapTouched(true),
+  });
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + bannerReserve + 8 }]}>
@@ -1844,7 +1857,7 @@ export default function SpotScreen() {
               size="lg"
               block
               disabled={!canCheckForMatches(mapStart, locationAsk) || !pickedCoords || submitting || !deviceId}
-              onPress={submit}
+              onPress={placeCheck.check}
               iconLeft={
                 submitting ? (
                   <ActivityIndicator color={colors.primaryForeground} size="small" />
@@ -1859,6 +1872,17 @@ export default function SpotScreen() {
                     : t('savingSighting')
                 : t('checkForMatches')}
             </Button>
+            {placeCheck.open && (
+              <PlaceCheckSheet
+                pinChosenByYou={
+                  locationAsk === 'link' || locationAsk === 'off-native' || locationAsk === 'off-web'
+                }
+                busy={useHereRunning}
+                onUseHere={onUseHere}
+                onYes={placeCheck.yes}
+                onClose={placeCheck.close}
+              />
+            )}
             {/* SYC-42: quiet, below the main action; reuses this photo and place. */}
             {photo && !submitting && (
               <NeedsHelpLink

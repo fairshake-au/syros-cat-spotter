@@ -149,6 +149,27 @@ describe('the Spot screen map start', () => {
     expect(source).toMatch(/offHelpShown=\{locationAsk === 'off-native' \|\| locationAsk === 'off-web'\}/);
   });
 
+  // SYC-871: "Did you see the cat here?". The rules are tested by value in
+  // usePlaceCheck.test.tsx; here, that the screen asks before it sends.
+  it('SYC-871: Check for matches goes through the question, never straight to submit', () => {
+    expect(source).toMatch(
+      /const placeCheck = usePlaceCheck\(\{\s*photo,\s*start: mapStart,\s*touched: mapTouched,\s*send: submit,\s*markTouched: \(\) => setMapTouched\(true\),\s*\}\);/,
+    );
+    expect(source).toMatch(/onPress=\{placeCheck\.check\}/);
+    expect(source).not.toMatch(/onPress=\{submit\}/);
+  });
+
+  it('SYC-871: the question runs the map\'s lookup, one at a time, and says why in its own words', () => {
+    const sheet = between('{placeCheck.open && (', '{/* SYC-42: quiet');
+    expect(sheet).toMatch(/<PlaceCheckSheet/);
+    expect(sheet).toMatch(/busy=\{useHereRunning\}/);
+    expect(sheet).toMatch(/onUseHere=\{onUseHere\}/);
+    expect(sheet).toMatch(/onYes=\{placeCheck\.yes\}/);
+    expect(sheet).toMatch(/onClose=\{placeCheck\.close\}/);
+    // The spotter placed the pin, or has location off: "we couldn't find you" would be untrue.
+    expect(sheet).toMatch(/pinChosenByYou=\{[^}]*locationAsk === 'link'[^}]*'off-native'[^}]*'off-web'/);
+  });
+
   it('SYC-871: New spot uses SpotMap, and no other screen does', () => {
     expect(source).not.toMatch(/<LocationPicker/);
     expect(source).toMatch(/import \{ SpotMap \} from '@\/components\/SpotMap'/);
