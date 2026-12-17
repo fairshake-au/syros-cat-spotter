@@ -415,6 +415,13 @@ Samuel **approved the spec on 24 October 2026** ("approved, write the plan"). Wh
 - **Location is asked at the first camera photo, explained first** ("Use where I am" or "I'll put the pin on the map"). No screen asks for location just by opening. (Decision 2 = B.)
 - **An untouched Ermoupoli pin can be sent,** as for library photos under SYC-166 Decision 6. This was raised by the adversarial review and put to Samuel before approval.
 
+## Part 2t — approval of `user-testing-fixes.md` (SYC-869, SYC-870, SYC-871), 17 December 2026
+
+Samuel **approved the one-page design on 17 December 2026** on its spec page, with both recommended options. Where anything earlier says otherwise, these win.
+
+- **An untouched Ermoupoli pin is sent only once the spotter says it's right.** "Check for matches" stays available, and asks once: "Did you see the cat here?", with Move the pin, Use where I am now, and Yes, it was here. This amends Part 2s and SYC-166 Decision 6, for camera and library photos alike.
+- **The match screen shows the spotter's photo and the suggested cat side by side, the same size, in every suggestion.** The large copy of the spotter's photo at the top goes.
+
 ## Part 3 — spec ownership, to stop the specs drifting apart again
 
 The four specs were written independently and contradicted each other in fourteen places. Each area now has exactly one owning document. A spec that needs another's behaviour **references it and does not restate it**.

@@ -3,7 +3,8 @@ ticket: SYC-870
 kind: spec
 title: User-testing fixes for Home, photos and the map
 revision: Draft 1
-stage: draft
+stage: approved
+approved: 2026-12-17T15:32Z
 date: 2026-12-17
 page: https://claude.ai/artifact/G1fYPAVADfzDM7gGjkSCkn
 source: docs/specs/user-testing-fixes.md
@@ -14,6 +15,8 @@ summary: >
 ---
 
 ## 0. What you are asked to decide
+
+Approved by Samuel on the spec page, 17 Dec 2026, 15:32 UTC, with both recommended options.
 
 Two things need you. The pictures for them are in §3 (D1) and §2 (D2). The first changes something you approved on 14 October for library photos and on 24 October for camera photos: that a spotter can send the pin without moving it from Ermoupoli.
 
@@ -45,6 +48,8 @@ Two things need you. The pictures for them are in §3 (D1) and §2 (D2). The fir
 
 ### Already settled, not open
 
+- **D1: What happens when the app couldn't find the spotter and they haven't moved the pin from Ermoupoli?** "The app asks once, "Did you see the cat here?", with Move the pin, Use where I am now, and Yes, it was here." (Samuel, on the spec page, 17 Dec 2026.)
+- **D2: How should the match screen show the two cats?** "Each suggestion shows your photo and that cat's photo side by side, both the same size." (Samuel, on the spec page, 17 Dec 2026.)
 - **Where do the squares go?** Spotted and First finds go to "the cat-alogue to a list of all of my spots/first finds respectively", and Badges to "the badges screen". (Samuel, 17 Dec 2026.)
 - **Does the map get a button and a full-screen view?** "At a minimum it needs an extra button", and "users need to be able to expand the map to full screen". (Samuel, 17 Dec 2026.)
 - **When does the app ask for location?** "Location is asked at the first camera photo, explained first." Nothing here asks earlier. (DECISIONS.md, 24 Oct 2026.)
