@@ -120,7 +120,7 @@ export function PlaceCheckSheet({
               {working ? t('locating') : t('claimUseHere')}
             </Button>
             {problem && (
-              <View style={[styles.notice, { backgroundColor: colors.card }]} testID="place-check-notice">
+              <View style={[styles.notice, { backgroundColor: colors.card }]} role="status" accessibilityLiveRegion="polite" testID="place-check-notice">
                 <Text style={[styles.noticeText, { color: colors.cardForeground }]}>
                   {t(problem === 'notFound' ? 'mapLocNotFound' : Platform.OS === 'web' ? 'mapLocOffWeb' : 'locOffNative')}
                 </Text>

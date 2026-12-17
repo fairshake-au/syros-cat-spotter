@@ -183,6 +183,14 @@ describe('Use where I am now', () => {
     expect(screen.getByTestId('place-check-notice').textContent).toContain(TRANSLATIONS.en.locOffNative);
   });
 
+  it('says the line aloud, politely', async () => {
+    render(sheet({ onUseHere: async () => 'notFound' }));
+    await act(async () => fireEvent.click(screen.getByTestId('place-check-use-here')));
+    const notice = screen.getByTestId('place-check-notice');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.getAttribute('aria-live')).toBe('polite');
+  });
+
   it('tapping it again clears the old line while it looks', async () => {
     let n = 0;
     render(sheet({ onUseHere: async () => (n++ === 0 ? 'notFound' : 'ok') }));

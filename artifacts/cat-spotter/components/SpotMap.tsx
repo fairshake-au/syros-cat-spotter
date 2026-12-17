@@ -115,7 +115,7 @@ export function SpotMap({
   const showOff = problem === 'off' && !offHelpShown;
   const notice =
     problem === 'notFound' || showOff ? (
-      <View style={[styles.notice, { backgroundColor: colors.card }]} testID="spot-map-notice">
+      <View style={[styles.notice, { backgroundColor: colors.card }]} role="status" accessibilityLiveRegion="polite" testID="spot-map-notice">
         <Text style={[styles.noticeText, { color: colors.cardForeground }]}>
           {t(problem === 'notFound' ? 'mapLocNotFound' : Platform.OS === 'web' ? 'mapLocOffWeb' : 'locOffNative')}
         </Text>

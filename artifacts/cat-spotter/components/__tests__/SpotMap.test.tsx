@@ -215,6 +215,18 @@ describe('full screen', () => {
     expect(column.contains(screen.getByTestId('spot-map-full-use-here'))).toBe(true);
   });
 
+  it('says a "not found" or "off" notice aloud, politely, in the page and in full screen', async () => {
+    render(<Harness onUseHere={async () => 'notFound'} />);
+    await act(async () => fireEvent.click(screen.getByText('claimUseHere')));
+    const notice = screen.getByTestId('spot-map-notice');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.getAttribute('aria-live')).toBe('polite');
+    open();
+    const full = screen.getByTestId('spot-map-notice');
+    expect(full.getAttribute('role')).toBe('status');
+    expect(full.getAttribute('aria-live')).toBe('polite');
+  });
+
   it('puts a notice above the button, also in the flow', async () => {
     render(<Harness onUseHere={async () => 'notFound'} />);
     open();
