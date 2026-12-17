@@ -30,14 +30,14 @@ import { leaderboardView } from '@/lib/leaderboardView';
 import { formatRank } from '@/lib/formatRank';
 import { homeHeroState } from '@/lib/spotted';
 
+/** The `?tab=` values a link may send (the Me tab is the default). */
+const LINK_TABS = ['badges', 'spotters'] as const;
+
 /**
  * SYC-628 (docs/specs/profile-tab-redesign.md): the spotter's Profile, in
  * three tabs (Me, Badges, Spotters). Settings moved to their own screen,
  * app/settings.tsx, behind the labelled button in the header.
  */
-/** The `?tab=` values a link may send (the Me tab is the default). */
-const LINK_TABS = ['badges', 'spotters'] as const;
-
 export default function ProfileScreen() {
   const colors = useColors();
   const { t, language } = useLanguage();
