@@ -158,3 +158,13 @@ export function needsHelpCoords(
   if (start?.origin === 'town' && !touched) return undefined;
   return pin;
 }
+
+/**
+ * SYC-871: whether "Check for matches" first asks "Did you see the cat here?".
+ * Only for a pin we put in the middle of Ermoupoli ourselves that the spotter
+ * hasn't moved or confirmed. A start from the phone or the last position
+ * is a real place and never asks.
+ */
+export function shouldAskPlace(start: ReadyMapStart | null, touched: boolean): boolean {
+  return start?.origin === 'town' && !touched;
+}

@@ -14,6 +14,7 @@ import {
   nextMapStart,
   positionIsCurrent,
   resolveMapStart,
+  shouldAskPlace,
   PHONE_CURRENT_MS,
   LAST_POSITION_MAX_MS,
   type MapStartInput,
@@ -464,5 +465,26 @@ describe('positionIsCurrent (the hold on the location view)', () => {
     expect(positionIsCurrent(at(60_001), NOW)).toBe(false);
     expect(positionIsCurrent(null, NOW)).toBe(false);
     expect(positionIsCurrent({ at: null }, NOW)).toBe(false);
+  });
+});
+
+describe('shouldAskPlace (SYC-871: "Did you see the cat here?")', () => {
+  const ready = (origin: 'phone' | 'last' | 'town'): ReadyMapStart => ({
+    status: 'ready',
+    coords: origin === 'town' ? { ...ERMOUPOLI } : SYROS_FIX,
+    origin,
+  });
+  it('asks for an untouched town start', () => {
+    expect(shouldAskPlace(ready('town'), false)).toBe(true);
+  });
+  it('does not ask once the pin has been touched, moved or confirmed', () => {
+    expect(shouldAskPlace(ready('town'), true)).toBe(false);
+  });
+  it('never asks for a start from the phone or the last position', () => {
+    expect(shouldAskPlace(ready('phone'), false)).toBe(false);
+    expect(shouldAskPlace(ready('last'), false)).toBe(false);
+  });
+  it('does not ask while there is no start yet', () => {
+    expect(shouldAskPlace(null, false)).toBe(false);
   });
 });
