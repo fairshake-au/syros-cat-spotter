@@ -71,7 +71,7 @@ describe('the lookup', () => {
     expect(answer).toBe('ok');
     expect(askAndLocate).not.toHaveBeenCalled();
     expect(getFreshPosition).toHaveBeenCalledWith({ webMayAsk: true, tapped: true });
-    expect(onFound.mock.calls[0][0]).toEqual(HERE);
+    expect(onFound).toHaveBeenCalledWith(HERE, 1);
   });
 
   it.each(['ios', 'android'])('on %s, denied for good answers off at once, with no ask and no lookup', async (platform) => {
@@ -135,9 +135,23 @@ describe('the lookup', () => {
       expect(askAndLocate).toHaveBeenCalledTimes(1);
       expect(getFreshPosition).not.toHaveBeenCalled();
       expect(onFound).toHaveBeenCalledTimes(1);
-      expect(onFound.mock.calls[0][0]).toEqual(HERE);
+      // With the reading's time, so a newer reading can replace it later.
+      expect(onFound).toHaveBeenCalledWith(HERE, 5);
     },
   );
+
+  it('a fresh position from the ask with no known time is timed now', async () => {
+    const { result, onFound, askAndLocate } = setup({ permission: 'not-asked' });
+    askAndLocate.mockImplementation(async (report?: (o: Outcome) => void) => {
+      report?.({ kind: 'fresh', coords: HERE, at: null } as unknown as Outcome);
+      return HERE;
+    });
+    const before = Date.now();
+    await act(async () => {
+      await result.current();
+    });
+    expect(onFound.mock.calls[0][1]).toBeGreaterThanOrEqual(before);
+  });
 
   it.each(['web', 'ios', 'android'])(
     'on %s, only a remembered position from the ask leads to one fresh read, and that is what is used',

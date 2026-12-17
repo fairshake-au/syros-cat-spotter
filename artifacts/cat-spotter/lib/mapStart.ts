@@ -50,7 +50,8 @@ export interface MapStartInput {
 }
 
 export type ReadyMapStart =
-  | { status: 'ready'; coords: MapStartCoords; origin: 'phone' }
+  /** `at`: when the phone's reading was taken, so a newer one can replace it. */
+  | { status: 'ready'; coords: MapStartCoords; origin: 'phone'; at: number }
   | { status: 'ready'; coords: MapStartCoords; origin: 'last' | 'town' };
 export type MapStart = { status: 'waiting' } | ReadyMapStart;
 
@@ -84,12 +85,12 @@ export function resolveMapStart({ source, phone, waitedMs, now, ask = 'none' }: 
   // little ahead of ours counts as now.
   const reading =
     phone.coords && phone.at !== null
-      ? { coords: phone.coords, ageMs: Math.max(0, now - phone.at) }
+      ? { coords: phone.coords, at: phone.at, ageMs: Math.max(0, now - phone.at) }
       : null;
   if (reading && reading.ageMs <= PHONE_CURRENT_MS) {
     // The library only trusts a phone that is on Syros; the camera takes it anywhere.
     if (source !== 'library' || isOnSyros(reading.coords.latitude, reading.coords.longitude)) {
-      return { status: 'ready', coords: reading.coords, origin: 'phone' };
+      return { status: 'ready', coords: reading.coords, origin: 'phone', at: reading.at };
     }
     return town();
   }
@@ -101,10 +102,12 @@ export function resolveMapStart({ source, phone, waitedMs, now, ask = 'none' }: 
 
 /**
  * What the map's start becomes, given the one it has and the latest answer.
- * A start from the last position or the town gives way to a later phone
- * answer until the spotter first moves the map; after that nothing replaces
- * it, so the pin never jumps under a finger. A start from the phone is never
- * replaced, and neither the last position nor the town replaces the other.
+ * Until the spotter first moves the map, a phone answer replaces a start from
+ * the last position or the town, and a newer phone reading replaces one from
+ * the phone (SYC-871: a remembered position shown first must not lock the
+ * start). Once the map is touched nothing replaces it, so the pin never jumps
+ * under a finger. Neither the last position nor the town replaces the phone or
+ * the other.
  */
 export function nextMapStart(
   current: ReadyMapStart | null,
@@ -112,9 +115,8 @@ export function nextMapStart(
   touched: boolean,
 ): ReadyMapStart | null {
   if (!current) return resolved.status === 'ready' ? resolved : null;
-  if (current.origin !== 'phone' && !touched && resolved.status === 'ready' && resolved.origin === 'phone') {
-    return resolved;
-  }
+  if (touched || resolved.status !== 'ready' || resolved.origin !== 'phone') return current;
+  if (current.origin !== 'phone' || resolved.at > current.at) return resolved;
   return current;
 }
 

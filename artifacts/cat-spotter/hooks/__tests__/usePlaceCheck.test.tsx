@@ -12,7 +12,7 @@ import type { ReadyMapStart } from '@/lib/mapStart';
 import { usePlaceCheck } from '../usePlaceCheck';
 
 const TOWN: ReadyMapStart = { status: 'ready', coords: { ...ERMOUPOLI }, origin: 'town' };
-const PHONE: ReadyMapStart = { status: 'ready', coords: { latitude: 37.4392, longitude: 24.9381 }, origin: 'phone' };
+const PHONE: ReadyMapStart = { status: 'ready', coords: { latitude: 37.4392, longitude: 24.9381 }, origin: 'phone', at: 1 };
 const LAST: ReadyMapStart = { status: 'ready', coords: { latitude: 37.4392, longitude: 24.9381 }, origin: 'last' };
 const photoA = { uri: 'a' };
 const photoB = { uri: 'b' };

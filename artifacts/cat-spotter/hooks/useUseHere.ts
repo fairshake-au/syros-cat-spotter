@@ -25,8 +25,8 @@ interface Input {
   /** The provider's re-read of the permission, handed the reading just made
    * (context/LocationContext.tsx `recheck`). */
   recheck: (known: { coords: Coords; at: number | null }) => Promise<void>;
-  /** A fresh position, for the photo that asked. */
-  onFound: (coords: Coords) => void;
+  /** A fresh position and when it was read, for the photo that asked. */
+  onFound: (coords: Coords, at: number) => void;
 }
 
 /**
@@ -105,7 +105,7 @@ export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, 
       // provider re-reads, so the screen's "location is off" help goes.
       if (web && before !== 'granted') void latest.current.recheck(found).catch(() => {});
     }
-    latest.current.onFound(found.coords);
+    latest.current.onFound(found.coords, found.at ?? Date.now());
     return 'ok';
   }, []);
 }

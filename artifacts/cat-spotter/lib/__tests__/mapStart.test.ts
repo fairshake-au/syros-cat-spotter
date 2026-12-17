@@ -39,7 +39,7 @@ describe('resolveMapStart: a library photo', () => {
   it('starts at the phone when the phone is on Syros', () => {
     expect(
       resolve({ source: 'library', phone: phone({ coords: SYROS_FIX, at: NOW, loading: false }), waitedMs: 0 }),
-    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone' });
+    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW });
   });
 
   it('starts in Ermoupoli when the phone is in Munich', () => {
@@ -77,10 +77,10 @@ describe('resolveMapStart: the camera and live view (SYC-308)', () => {
     it(`${source}: starts at the phone, wherever it is`, () => {
       expect(
         resolve({ source, phone: phone({ coords: SYROS_FIX, at: NOW, loading: false }), waitedMs: 0 }),
-      ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone' });
+      ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW });
       expect(
         resolve({ source, phone: phone({ coords: MUNICH, at: NOW, loading: false }), waitedMs: 0 }),
-      ).toEqual({ status: 'ready', coords: MUNICH, origin: 'phone' });
+      ).toEqual({ status: 'ready', coords: MUNICH, origin: 'phone', at: NOW });
     });
 
     it(`${source}: refused location starts in Ermoupoli`, () => {
@@ -105,7 +105,7 @@ describe('resolveMapStart: the camera and live view (SYC-308)', () => {
 
 describe('nextMapStart: what replaces a start', () => {
   const town: ReadyMapStart = { status: 'ready', coords: { ...ERMOUPOLI }, origin: 'town' };
-  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone' };
+  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW };
 
   it('takes the first ready start, and stays empty while waiting', () => {
     expect(nextMapStart(null, { status: 'waiting' }, false)).toBeNull();
@@ -120,10 +120,28 @@ describe('nextMapStart: what replaces a start', () => {
     expect(nextMapStart(town, atPhone, true)).toBe(town);
   });
 
-  it('never replaces a start that came from the phone', () => {
-    const later: ReadyMapStart = { status: 'ready', coords: { latitude: 37.45, longitude: 24.92 }, origin: 'phone' };
-    expect(nextMapStart(atPhone, later, false)).toBe(atPhone);
+  it('replaces an untouched start from the phone with a newer phone reading only (SYC-871)', () => {
+    // A remembered position shown first must not lock the start.
+    const later: ReadyMapStart = { status: 'ready', coords: { latitude: 37.45, longitude: 24.92 }, origin: 'phone', at: NOW + 1 };
+    const older: ReadyMapStart = { status: 'ready', coords: { latitude: 37.45, longitude: 24.92 }, origin: 'phone', at: NOW - 1 };
+    expect(nextMapStart(atPhone, later, false)).toBe(later);
+    expect(nextMapStart(atPhone, older, false)).toBe(atPhone);
+    expect(nextMapStart(atPhone, { ...atPhone }, false)).toBe(atPhone);
     expect(nextMapStart(atPhone, town, false)).toBe(atPhone);
+  });
+
+  it('never replaces a touched start from the phone, however new the reading', () => {
+    const later: ReadyMapStart = { status: 'ready', coords: { latitude: 37.45, longitude: 24.92 }, origin: 'phone', at: NOW + 60_000 };
+    expect(nextMapStart(atPhone, later, true)).toBe(atPhone);
+  });
+
+  it('a cached position seconds old, then a precise one: the precise one becomes the start', () => {
+    const cached = resolve({ source: 'camera', phone: phone({ coords: SYROS_FIX, at: NOW - 50_000 }), waitedMs: 0 });
+    const precise = resolve({ source: 'camera', phone: phone({ coords: { latitude: 37.45, longitude: 24.92 }, at: NOW, loading: false }), waitedMs: 0 });
+    const first = nextMapStart(null, cached, false);
+    expect(first).toMatchObject({ origin: 'phone', coords: SYROS_FIX });
+    expect(nextMapStart(first, precise, false)).toBe(precise);
+    expect(nextMapStart(first, precise, true)).toBe(first);
   });
 
   it('keeps the current start when the answer is still Ermoupoli or waiting', () => {
@@ -153,7 +171,7 @@ describe('isSpotterMove: the map reporting its own start is not a touch', () => 
 describe('the line under the map, and the button', () => {
   it('says "started in Ermoupoli" only for a town start', () => {
     expect(mapStartHintKey({ status: 'ready', coords: ERMOUPOLI, origin: 'town' })).toBe('mapStartedInTown');
-    expect(mapStartHintKey({ status: 'ready', coords: SYROS_FIX, origin: 'phone' })).toBe(
+    expect(mapStartHintKey({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW })).toBe(
       'confirmLocationHint',
     );
     expect(mapStartHintKey(null)).toBe('confirmLocationHint');
@@ -163,11 +181,11 @@ describe('the line under the map, and the button', () => {
     expect(canCheckForMatches({ status: 'waiting' })).toBe(false);
     expect(canCheckForMatches(null)).toBe(false);
     expect(canCheckForMatches({ status: 'ready', coords: ERMOUPOLI, origin: 'town' })).toBe(true);
-    expect(canCheckForMatches({ status: 'ready', coords: SYROS_FIX, origin: 'phone' })).toBe(true);
+    expect(canCheckForMatches({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW })).toBe(true);
     // SYC-524: never while the location card (or the automatic ask) holds the
     // view, even with a ready start: the pin is hidden then, so it can't be sent.
     expect(canCheckForMatches({ status: 'ready', coords: ERMOUPOLI, origin: 'town' }, 'card')).toBe(false);
-    expect(canCheckForMatches({ status: 'ready', coords: SYROS_FIX, origin: 'phone' }, 'card')).toBe(false);
+    expect(canCheckForMatches({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW }, 'card')).toBe(false);
     for (const ask of ['none', 'link', 'off-native', 'off-web', 'auto-ask'] as const) {
       expect(canCheckForMatches({ status: 'ready', coords: ERMOUPOLI, origin: 'town' }, ask), ask).toBe(true);
     }
@@ -177,7 +195,7 @@ describe('the line under the map, and the button', () => {
 
 describe('needsHelpCoords: the place handed to "This cat needs help" (review M1)', () => {
   const town: ReadyMapStart = { status: 'ready', coords: { ...ERMOUPOLI }, origin: 'town' };
-  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone' };
+  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW };
   const dragged = { latitude: 37.4401, longitude: 24.9412 };
 
   it('is nothing while the map sits on an Ermoupoli start the spotter has not moved', () => {
@@ -229,13 +247,13 @@ describe('resolveMapStart: the location ask (SYC-524)', () => {
   it('keeps the phone for the link when a position exists', () => {
     expect(
       resolve({ source: 'camera', phone: phone({ coords: SYROS_FIX, at: NOW, loading: false }), waitedMs: 0, ask: 'link' }),
-    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone' });
+    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW });
   });
 
   it('uses the phone with ask none and granted coords', () => {
     expect(
       resolve({ source: 'camera', phone: phone({ coords: SYROS_FIX, at: NOW, loading: false }), waitedMs: 0, ask: 'none' }),
-    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone' });
+    ).toEqual({ status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW });
   });
 
   it('leaves auto-ask as today: waits for the position', () => {
@@ -269,6 +287,7 @@ describe('resolveMapStart: the age of the position (SYC-871)', () => {
           status: 'ready',
           coords: SYROS_FIX,
           origin: 'phone',
+          at: NOW - secs(59),
         });
       });
 
@@ -419,14 +438,14 @@ describe('nextMapStart: the last position (SYC-871)', () => {
   const town: ReadyMapStart = { status: 'ready', coords: { ...ERMOUPOLI }, origin: 'town' };
   const last: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'last' };
   const otherLast: ReadyMapStart = { status: 'ready', coords: { latitude: 37.45, longitude: 24.92 }, origin: 'last' };
-  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone' };
+  const atPhone: ReadyMapStart = { status: 'ready', coords: SYROS_FIX, origin: 'phone', at: NOW };
 
   it('a phone answer replaces the last position until the pin is touched', () => {
     expect(nextMapStart(last, atPhone, false)).toBe(atPhone);
     expect(nextMapStart(last, atPhone, true)).toBe(last);
   });
 
-  it('nothing replaces the phone', () => {
+  it('neither the last position nor the town replaces the phone', () => {
     expect(nextMapStart(atPhone, last, false)).toBe(atPhone);
     expect(nextMapStart(atPhone, town, false)).toBe(atPhone);
     expect(nextMapStart(atPhone, { ...atPhone }, false)).toBe(atPhone);
@@ -469,11 +488,10 @@ describe('positionIsCurrent (the hold on the location view)', () => {
 });
 
 describe('shouldAskPlace (SYC-871: "Did you see the cat here?")', () => {
-  const ready = (origin: 'phone' | 'last' | 'town'): ReadyMapStart => ({
-    status: 'ready',
-    coords: origin === 'town' ? { ...ERMOUPOLI } : SYROS_FIX,
-    origin,
-  });
+  const ready = (origin: 'phone' | 'last' | 'town'): ReadyMapStart =>
+    origin === 'phone'
+      ? { status: 'ready', coords: SYROS_FIX, origin, at: NOW }
+      : { status: 'ready', coords: origin === 'town' ? { ...ERMOUPOLI } : SYROS_FIX, origin };
   it('asks for an untouched town start', () => {
     expect(shouldAskPlace(ready('town'), false)).toBe(true);
   });

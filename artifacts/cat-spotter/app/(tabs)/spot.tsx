@@ -42,6 +42,7 @@ import {
 import { useAppLocation } from '@/context/LocationContext';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
+import { useMapPin } from '@/hooks/useMapPin';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SpotMap } from '@/components/SpotMap';
 import { PlaceCheckSheet } from '@/components/PlaceCheckSheet';
@@ -118,14 +119,11 @@ import { extrasOf } from '@/lib/offlineQueue';
 import {
   MAP_START_WAIT_MS,
   canCheckForMatches,
-  isSpotterMove,
   mapStartHintKey,
   needsHelpCoords,
-  nextMapStart,
   positionIsCurrent,
   resolveMapStart,
   type PickSource,
-  type ReadyMapStart,
 } from '@/lib/mapStart';
 import {
   effectiveLocationAsk,
@@ -358,28 +356,19 @@ export default function SpotScreen() {
     void markPhotoTipsSeen(AsyncStorage);
   };
 
-  // The location the user confirms on the map (initialized from GPS).
-  const [pickedCoords, setPickedCoords] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
   const tiles = useOfflineTiles();
 
   // SYC-166 slice 4: where the map starts (lib/mapStart.ts). A library photo
   // with no usable phone position starts in Ermoupoli; SYC-308 gives the
   // camera and live view the same fallback when location is refused or slow.
   const [pickSource, setPickSource] = useState<PickSource | null>(null);
-  const [mapStart, setMapStart] = useState<ReadyMapStart | null>(null);
-  // Bumped with every new start, so the map remounts there: it positions
-  // itself from its first coordinates only (SpotMap's picker).
-  const [mapStartKey, setMapStartKey] = useState(0);
-  // Whether the spotter has moved the map since it started. Until then an
-  // Ermoupoli start gives way to a late phone fix on Syros.
-  const [mapTouched, setMapTouched] = useState(false);
+  // SYC-871: the pin (hooks/useMapPin.ts): where the map started, whether the
+  // spotter has touched it, how many times they moved it, and where it is now
+  // (the location the spotter confirms on the map).
+  const mapPin = useMapPin();
+  const { start: mapStart, startKey: mapStartKey, touched: mapTouched, moves: pinMoves, pin: pickedCoords } = mapPin;
   const [mapWaitedMs, setMapWaitedMs] = useState(0);
-  // SYC-871: how many times the spotter has moved the pin, and whether "Use
-  // where I am now" is looking. A move after the tap wins over its answer.
-  const [pinMoves, setPinMoves] = useState(0);
+  // SYC-871: whether "Use where I am now" is looking.
   const [useHereRunning, setUseHereRunning] = useState(false);
   // SYC-871: lookups dropped because the question that started them was closed.
   const [lookupsDropped, setLookupsDropped] = useState(0);
@@ -455,8 +444,8 @@ export default function SpotScreen() {
   React.useEffect(() => {
     if (!photo || !pickSource) return;
     if (useHereRunning && mapStart) return;
-    const next = nextMapStart(
-      mapStart,
+    // nextMapStart (inside offer) decides whether this answer replaces the start.
+    mapPin.offer(
       resolveMapStart({
         source: pickSource,
         phone: {
@@ -469,29 +458,12 @@ export default function SpotScreen() {
         now: Date.now(),
         ask: locationAsk,
       }),
-      mapTouched,
     );
-    if (next && next !== mapStart) {
-      setMapStart(next);
-      setMapStartKey((k) => k + 1);
-      setPickedCoords({ latitude: next.coords.latitude, longitude: next.coords.longitude });
-    }
   }, [photo, pickSource, position, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk, useHereRunning]);
-  const onMapMoved = (next: { latitude: number; longitude: number }) => {
-    if (mapStart && isSpotterMove(mapStart.coords, next)) setMapTouched(true);
-    // Counted against where the pin was, so a map re-reporting its own start isn't a move.
-    if (pickedCoords && isSpotterMove(pickedCoords, next)) setPinMoves((n) => n + 1);
-    setPickedCoords(next);
-  };
   // SYC-871: "Use where I am now". A good answer is a new start from the phone
   // (even if the pin had been moved, and even off Syros) and the map is
   // re-centred there. Nothing here counts as the spotter moving the pin.
-  const onUseHereFound = (here: { latitude: number; longitude: number }) => {
-    setMapStart({ status: 'ready', coords: here, origin: 'phone' });
-    setMapStartKey((k) => k + 1);
-    setPickedCoords(here);
-    setMapTouched(false);
-  };
+  const onUseHereFound = mapPin.found;
   const lookUpHere = useUseHere({
     photo,
     sending: submitting || waitChoice !== null,
@@ -537,10 +509,8 @@ export default function SpotScreen() {
   };
   /** A new photo, a retake or a discard: the map starts afresh. */
   const resetMapStart = () => {
-    setMapStart(null);
+    mapPin.reset();
     setMapWaitedMs(0);
-    setMapTouched(false);
-    setPickedCoords(null);
     setUseHereRunning(false);
     useHereActiveRef.current = null;
     sheetRunRef.current = null;
@@ -604,7 +574,6 @@ export default function SpotScreen() {
     photoFingerprintRef.current = undefined;
     setFirstTakenAtMs(null);
     setPhotoProblem(null);
-    setPickedCoords(null);
     resetMapStart();
     setPickSource(null);
   };
@@ -1685,7 +1654,7 @@ export default function SpotScreen() {
     start: mapStart,
     touched: mapTouched,
     send: submit,
-    markTouched: () => setMapTouched(true),
+    markTouched: mapPin.markTouched,
   });
 
   // SYC-871: the map has its own "Use where I am now", so the small link that
@@ -1862,7 +1831,7 @@ export default function SpotScreen() {
                   startKey={mapStartKey}
                   latitude={pickedCoords.latitude}
                   longitude={pickedCoords.longitude}
-                  onChange={onMapMoved}
+                  onChange={mapPin.moved}
                   onUseHere={onUseHere}
                   offHelpShown={locationAsk === 'off-native' || locationAsk === 'off-web'}
                   pinColor={colors.accent}

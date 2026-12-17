@@ -21,8 +21,9 @@ function between(startMarker: string, endMarker: string): string {
 describe('the Spot screen map start', () => {
   it('sets the pin only from the resolver, never straight from the phone', () => {
     expect(source).toMatch(/resolveMapStart\(\{\s*source: pickSource,/);
-    expect(source).toMatch(/nextMapStart\(\s*mapStart,/);
-    expect(source).not.toMatch(/setPickedCoords\(\{ latitude: coords\.latitude/);
+    // The pin's state lives in hooks/useMapPin.ts (tested by behaviour there).
+    expect(source).toMatch(/mapPin\.offer\(\s*resolveMapStart\(/);
+    expect(source).not.toMatch(/setPickedCoords/);
   });
 
   it('tells the resolver where the photo came from, for each way in', () => {
@@ -36,21 +37,17 @@ describe('the Spot screen map start', () => {
     // The key goes on the picker inside SpotMap (startKey), not on SpotMap, so
     // full screen stays open when a new start arrives.
     expect(source).toMatch(/<SpotMap\s+startKey=\{mapStartKey\}/);
-    const effect = between('const next = nextMapStart(', 'const onMapMoved = ');
-    expect(effect).toMatch(/setMapStartKey\(\(k\) => k \+ 1\)/);
+    expect(source).toMatch(/const \{ start: mapStart, startKey: mapStartKey, touched: mapTouched, moves: pinMoves, pin: pickedCoords \} = mapPin;/);
   });
 
-  it('counts a move of the map as a touch, so a late fix no longer replaces the start', () => {
-    expect(source).toMatch(/onChange=\{onMapMoved\}/);
-    const moved = between('const onMapMoved = ', 'const resetMapStart = ');
-    expect(moved).toMatch(/isSpotterMove\(mapStart\.coords, next\)/);
-    expect(moved).toMatch(/setMapTouched\(true\)/);
+  it('hands the map\'s moves to the pin (a touch and a move are counted there: useMapPin.test.tsx)', () => {
+    expect(source).toMatch(/onChange=\{mapPin\.moved\}/);
   });
 
   it('passes the touch to the rule, and re-runs it when a fix, the wait or a touch arrives', () => {
-    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
+    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onUseHereFound = ');
     expect(effect).toMatch(
-      /nextMapStart\(\s*mapStart,\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{\s*coords: position\?\.coords \?\? null,\s*at: position\?\.at \?\? null,\s*denied,\s*loading: locating,?\s*\},\s*waitedMs: mapWaitedMs,\s*now: Date\.now\(\),\s*ask: locationAsk,\s*\}\),\s*mapTouched,\s*\)/,
+      /mapPin\.offer\(\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{\s*coords: position\?\.coords \?\? null,\s*at: position\?\.at \?\? null,\s*denied,\s*loading: locating,?\s*\},\s*waitedMs: mapWaitedMs,\s*now: Date\.now\(\),\s*ask: locationAsk,\s*\}\),\s*\)/,
     );
     const deps = effect.match(/\}, \[([^\]]*)\]\);/);
     expect(deps, 'the effect has no dependency array').not.toBeNull();
@@ -67,7 +64,7 @@ describe('the Spot screen map start', () => {
     const wait = between('const timer = setTimeout(', 'return () => clearTimeout(timer)');
     expect(wait).toMatch(/setMapWaitedMs\(MAP_START_WAIT_MS\), MAP_START_WAIT_MS\)/);
     expect(source).not.toMatch(/useMemo\([^)]*Date\.now\(\)/);
-    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
+    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onUseHereFound = ');
     expect(effect).toMatch(/now: Date\.now\(\)/);
   });
 
@@ -80,10 +77,9 @@ describe('the Spot screen map start', () => {
   it('starts afresh on a new photo, a retake and a discard', () => {
     const reset = between('const resetMapStart = ', 'const setFirstPhoto = (');
     for (const step of [
-      /setMapStart\(null\)/,
+      // The start, the touch and the pin (useMapPin.test.tsx "starts afresh").
+      /mapPin\.reset\(\)/,
       /setMapWaitedMs\(0\)/,
-      /setMapTouched\(false\)/,
-      /setPickedCoords\(null\)/,
       // SYC-871: a lookup for the old photo must not hold back the new one's start.
       /setUseHereRunning\(false\)/,
       /useHereActiveRef\.current = null/,
@@ -111,28 +107,15 @@ describe('the Spot screen map start', () => {
     expect(source).toMatch(/handoff=\{\{ photo, coords: needsHelpCoords\(mapStart, pickedCoords, mapTouched\) \}\}/);
   });
 
-  it('SYC-871: Use where I am now makes a phone start, even if the pin had been moved, and re-centres the map', () => {
-    const found = between('const onUseHereFound = ', 'const onUseHere = ');
-    expect(found).toMatch(/setMapStart\(\{ status: 'ready', coords: here, origin: 'phone' \}\)/);
-    expect(found).toMatch(/setMapStartKey\(\(k\) => k \+ 1\)/);
-    expect(found).toMatch(/setPickedCoords\(here\)/);
-    // A new start from the phone: the pin is where the phone is, not moved.
-    expect(found).toMatch(/setMapTouched\(false\)/);
+  it('SYC-871: Use where I am now makes a phone start (useMapPin.test.tsx "Use where I am now")', () => {
+    expect(source).toMatch(/const onUseHereFound = mapPin\.found;/);
   });
 
   it('SYC-871: the button answers for its photo and for a spot that is not being sent', () => {
     expect(source).toMatch(
-      /const lookUpHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*pinMoves,\s*dropped: lookupsDropped,\s*permission,\s*askAndLocate,\s*onFound: onUseHereFound,\s*\}\);/,
+      /const lookUpHere = useUseHere\(\{\s*photo,\s*sending: submitting \|\| waitChoice !== null,\s*pinMoves,\s*dropped: lookupsDropped,\s*permission,\s*askAndLocate,\s*recheck,\s*onFound: onUseHereFound,\s*\}\);/,
     );
     expect(source).toMatch(/onUseHere=\{onUseHere\}/);
-  });
-
-  it("SYC-871: the spotter's own moves of the pin are counted, so a move after the tap wins", () => {
-    const moved = between('const onMapMoved = ', 'const resetMapStart = ');
-    expect(moved).toMatch(/isSpotterMove\(pickedCoords, next\)/);
-    expect(moved).toMatch(/setPinMoves\(\(n\) => n \+ 1\)/);
-    const found = between('const onUseHereFound = ', 'const lookUpHere = ');
-    expect(found).not.toMatch(/setPinMoves/);
   });
 
   it('SYC-871: while the lookup runs the start effect replaces no existing start', () => {
@@ -140,7 +123,7 @@ describe('the Spot screen map start', () => {
     expect(run).toMatch(/setUseHereRunning\(true\)/);
     // Only the run that is still current clears it: an old photo's lookup ending late changes nothing.
     expect(run).toMatch(/finally \{\s*if \(sheetRunRef\.current === id\) sheetRunRef\.current = null;\s*if \(useHereActiveRef\.current === id\) \{\s*useHereActiveRef\.current = null;\s*setUseHereRunning\(false\);/);
-    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
+    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onUseHereFound = ');
     expect(effect).toMatch(/if \(useHereRunning && mapStart\) return;/);
     expect(effect).toMatch(/\}, \[[^\]]*useHereRunning[^\]]*\]\);/);
   });
@@ -153,7 +136,7 @@ describe('the Spot screen map start', () => {
   // usePlaceCheck.test.tsx; here, that the screen asks before it sends.
   it('SYC-871: Check for matches goes through the question, never straight to submit', () => {
     expect(source).toMatch(
-      /const placeCheck = usePlaceCheck\(\{\s*photo,\s*start: mapStart,\s*touched: mapTouched,\s*send: submit,\s*markTouched: \(\) => setMapTouched\(true\),\s*\}\);/,
+      /const placeCheck = usePlaceCheck\(\{\s*photo,\s*start: mapStart,\s*touched: mapTouched,\s*send: submit,\s*markTouched: mapPin\.markTouched,\s*\}\);/,
     );
     expect(source).toMatch(/onPress=\{placeCheck\.check\}/);
     expect(source).not.toMatch(/onPress=\{submit\}/);
