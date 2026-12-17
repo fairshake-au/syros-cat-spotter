@@ -88,6 +88,13 @@ describe('the words', () => {
     expect(screen.getByTestId('place-check-body').textContent).toBe('We started the pin in the middle of Ermoupoli.');
   });
 
+  it('calls the pin πινέζα in Greek, as the line above the map and the location card do', () => {
+    for (const key of ['placeCheckBody', 'placeCheckBodyStarted', 'placeCheckMove']) {
+      expect(TRANSLATIONS.el[key], key).toContain('πινέζα');
+      expect(TRANSLATIONS.el[key], key).not.toContain('καρφίτσα');
+    }
+  });
+
   it('has the same wording in Greek and French as keys, none of them empty', () => {
     for (const lang of ['en', 'el', 'fr'] as const) {
       for (const key of ['placeCheckTitle', 'placeCheckBody', 'placeCheckBodyStarted', 'placeCheckMove', 'placeCheckYes']) {

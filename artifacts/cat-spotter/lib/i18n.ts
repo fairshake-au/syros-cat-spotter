@@ -1988,9 +1988,9 @@ const el: Dict = {
   mapStartedInTown: 'Ξεκινήσαμε τον χάρτη στην Ερμούπολη. Σύρε τον εκεί όπου είδες τη γάτα.',
   // SYC-871: needs native review (SYC-4, SYC-346).
   placeCheckTitle: 'Είδες τη γάτα εδώ;',
-  placeCheckBody: 'Δεν βρήκαμε πού βρίσκεσαι, οπότε η καρφίτσα είναι στη μέση της Ερμούπολης.',
-  placeCheckBodyStarted: 'Βάλαμε την καρφίτσα στη μέση της Ερμούπολης για αρχή.',
-  placeCheckMove: 'Μετακίνησε την καρφίτσα',
+  placeCheckBody: 'Δεν βρήκαμε πού βρίσκεσαι, οπότε η πινέζα είναι στη μέση της Ερμούπολης.',
+  placeCheckBodyStarted: 'Βάλαμε την πινέζα στη μέση της Ερμούπολης για αρχή.',
+  placeCheckMove: 'Μετακίνησε την πινέζα',
   placeCheckYes: 'Ναι, ήταν εδώ',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
