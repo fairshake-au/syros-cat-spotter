@@ -50,18 +50,26 @@ export type AskFrom = 'card' | 'link' | 'auto' | null;
  * automatic one, waits for the phone with no position yet, the view holds at
  * 'card': no pin and no Ermoupoli start (the card stays busy; for the
  * automatic ask the phone's box is the UI). A refusal ('off-*') or a fix ends
- * the hold.
+ * the hold. SYC-871: the hold is only for before the photo's first start (once
+ * the map shows, it is never hidden again), and never longer than
+ * MAP_START_WAIT_MS (`holdOver`, hooks/useAskHold.ts).
  */
 export function effectiveLocationAsk({
   raw,
   askFrom,
   hasCoords,
+  hasStart = false,
+  holdOver = false,
 }: {
   raw: LocationAskView;
   askFrom: AskFrom;
   hasCoords: boolean;
+  /** The map already has a start for this photo. */
+  hasStart?: boolean;
+  /** This ask has held the map back for MAP_START_WAIT_MS already. */
+  holdOver?: boolean;
 }): LocationAskView {
-  const holding = (askFrom === 'card' || askFrom === 'auto') && !hasCoords;
+  const holding = (askFrom === 'card' || askFrom === 'auto') && !hasCoords && !hasStart && !holdOver;
   return holding && (raw === 'link' || raw === 'none') ? 'card' : raw;
 }
 

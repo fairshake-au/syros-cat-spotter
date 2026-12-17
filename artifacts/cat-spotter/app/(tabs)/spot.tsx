@@ -43,6 +43,7 @@ import { useAppLocation } from '@/context/LocationContext';
 import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
 import { useMapPin } from '@/hooks/useMapPin';
+import { useAskHold } from '@/hooks/useAskHold';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SpotMap } from '@/components/SpotMap';
 import { PlaceCheckSheet } from '@/components/PlaceCheckSheet';
@@ -404,10 +405,15 @@ export default function SpotScreen() {
   // phone, the view holds at 'card' and no pin is placed: the fix, a refusal
   // or the timeout ends it, and "I'll put the pin on the map" stays available.
   // Only a current position ends the hold; an old one doesn't count.
+  // SYC-871: never once the map has a start for this photo (the tab coming
+  // back on Safari can start an automatic ask), and never past MAP_START_WAIT_MS.
+  const askHoldOver = useAskHold(askFrom);
   const locationAsk = effectiveLocationAsk({
     raw: rawLocationAsk,
     askFrom,
     hasCoords: positionIsCurrent(position, Date.now()),
+    hasStart: mapStart !== null,
+    holdOver: askHoldOver,
   });
   const trackAsk = React.useCallback((from: Exclude<AskFrom, null>, ask: Promise<unknown>) => {
     const token = ++askTokenRef.current;

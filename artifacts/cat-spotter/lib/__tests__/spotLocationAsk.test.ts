@@ -72,9 +72,11 @@ describe('the Spot screen location card', () => {
 
   it('holds the view through the helper, for the map start and the card alike (F1)', () => {
     expect(source).toMatch(
-      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: positionIsCurrent\(position, Date\.now\(\)\),\s*\}\);/,
+      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: positionIsCurrent\(position, Date\.now\(\)\),\s*hasStart: mapStart !== null,\s*holdOver: askHoldOver,\s*\}\);/,
     );
     expect(source).toMatch(/view=\{locationAsk\}/);
+    // SYC-871: the hold has its own time per ask (hooks/useAskHold.ts).
+    expect(source).toMatch(/const askHoldOver = useAskHold\(askFrom\);/);
   });
 
   it('keeps "Check for matches" off while the view is held, so a hidden pin is never sent', () => {

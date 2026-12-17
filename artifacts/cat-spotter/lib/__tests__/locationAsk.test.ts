@@ -97,7 +97,7 @@ describe('effectiveLocationAsk', () => {
     expect(effectiveLocationAsk({ raw, askFrom, hasCoords })).toBe(expected);
   });
 
-  it('a held ask places no pin, however long it takes', () => {
+  it('a held ask places no pin while it holds', () => {
     const ask = effectiveLocationAsk({ raw: 'link', askFrom: 'card', hasCoords: false });
     expect(
       resolveMapStart({
@@ -108,6 +108,20 @@ describe('effectiveLocationAsk', () => {
         ask,
       }),
     ).toEqual({ status: 'waiting' });
+  });
+
+  // SYC-871 (S5): on Safari, coming back to the tab can start an automatic ask
+  // for a photo whose map is already showing. The hold must never hide it.
+  it.each(['card', 'auto'] as const)('askFrom %s: once the map has a start, nothing is held', (askFrom) => {
+    for (const raw of ['link', 'none'] as const) {
+      expect(effectiveLocationAsk({ raw, askFrom, hasCoords: false, hasStart: true })).toBe(raw);
+    }
+  });
+
+  it.each(['card', 'auto'] as const)('askFrom %s: the hold ends when its time is up, so the map shows', (askFrom) => {
+    expect(effectiveLocationAsk({ raw: 'link', askFrom, hasCoords: false, hasStart: false, holdOver: false })).toBe('card');
+    expect(effectiveLocationAsk({ raw: 'link', askFrom, hasCoords: false, hasStart: false, holdOver: true })).toBe('link');
+    expect(effectiveLocationAsk({ raw: 'none', askFrom, hasCoords: false, hasStart: false, holdOver: true })).toBe('none');
   });
 });
 
