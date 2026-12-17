@@ -48,14 +48,31 @@ describe('the Spot screen map start', () => {
   it('passes the touch to the rule, and re-runs it when a fix, the wait or a touch arrives', () => {
     const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
     expect(effect).toMatch(
-      /nextMapStart\(\s*mapStart,\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{ coords, denied, loading: locating \},\s*waitedMs: mapWaitedMs,\s*ask: locationAsk,\s*\}\),\s*mapTouched,\s*\)/,
+      /nextMapStart\(\s*mapStart,\s*resolveMapStart\(\{\s*source: pickSource,\s*phone: \{\s*coords: position\?\.coords \?\? null,\s*at: position\?\.at \?\? null,\s*denied,\s*loading: locating,?\s*\},\s*waitedMs: mapWaitedMs,\s*now: Date\.now\(\),\s*ask: locationAsk,\s*\}\),\s*mapTouched,\s*\)/,
     );
     const deps = effect.match(/\}, \[([^\]]*)\]\);/);
     expect(deps, 'the effect has no dependency array').not.toBeNull();
     const names = deps![1].split(',').map((d) => d.trim());
-    for (const dep of ['photo', 'pickSource', 'coords', 'denied', 'locating', 'mapWaitedMs', 'mapStart', 'mapTouched', 'locationAsk']) {
+    for (const dep of ['photo', 'pickSource', 'position', 'denied', 'locating', 'mapWaitedMs', 'mapStart', 'mapTouched', 'locationAsk']) {
       expect(names, `the effect does not re-run on ${dep}`).toContain(dep);
     }
+  });
+
+  // SYC-871: the age is worked out inside the effect, at the moment of the
+  // decision, and the 4 second wait is a state change that re-runs it, so the
+  // start is decided when the wait is up even if nothing else re-renders.
+  it('works the age out when it decides, and the end of the wait re-runs the decision', () => {
+    const wait = between('const timer = setTimeout(', 'return () => clearTimeout(timer)');
+    expect(wait).toMatch(/setMapWaitedMs\(MAP_START_WAIT_MS\), MAP_START_WAIT_MS\)/);
+    expect(source).not.toMatch(/useMemo\([^)]*Date\.now\(\)/);
+    const effect = between('React.useEffect(() => {\n    if (!photo || !pickSource) return;', 'const onMapMoved = ');
+    expect(effect).toMatch(/now: Date\.now\(\)/);
+  });
+
+  it('gets its position from the one hook that looks up a fresh one, tied to the photo', () => {
+    expect(source).toMatch(/useFreshMapPosition\(\{\s*photo,\s*permission,\s*coords,\s*coordsAt\s*\}\)/);
+    // The screen itself never calls the lookup, so there is one place to get it wrong.
+    expect(source).not.toMatch(/getFreshPosition/);
   });
 
   it('starts afresh on a new photo, a retake and a discard', () => {

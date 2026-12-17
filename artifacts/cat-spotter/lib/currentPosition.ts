@@ -75,8 +75,9 @@ function toFresh(coords: Coords, timestamp: unknown): FreshPosition {
  *
  * On the web a browser can still say "prompt" after a successful share
  * (Safari), or have no Permissions API. `webMayAsk` says whether to read the
- * position anyway in those cases: Task 5 passes true when the provider's
- * permission is `granted`, and the "Use where I am now" tap passes true. A
+ * position anyway in those cases: the Spot screen's lookup for a new photo
+ * (hooks/useFreshMapPosition.ts) passes true when the provider's permission is
+ * `granted`, and the "Use where I am now" button passes true. A
  * browser that says "denied" is always `off`. The web reading's time is when
  * the answer arrives: maximumAge 0 forces a new reading, and browser
  * timestamps can't be trusted across Safari versions. Native ignores `webMayAsk`.

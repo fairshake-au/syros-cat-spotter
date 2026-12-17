@@ -102,8 +102,9 @@ describe('effectiveLocationAsk', () => {
     expect(
       resolveMapStart({
         source: 'camera',
-        phone: { coords: null, denied: false, loading: true },
+        phone: { coords: null, at: null, denied: false, loading: true },
         waitedMs: 60_000,
+        now: 1_000_000,
         ask,
       }),
     ).toEqual({ status: 'waiting' });

@@ -40,6 +40,7 @@ import {
   optimizePhotoForUpload,
 } from '@/lib/photoUpload';
 import { useAppLocation } from '@/context/LocationContext';
+import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { LocationPicker } from '@/components/LocationPicker';
 import { WaitingCard } from '@/components/WaitingCard';
@@ -199,6 +200,7 @@ export default function SpotScreen() {
   // camera photo, or straight after one for a spotter who shared before.
   const {
     coords,
+    coordsAt,
     denied,
     loading: locating,
     permission,
@@ -370,6 +372,9 @@ export default function SpotScreen() {
   // Ermoupoli start gives way to a late phone fix on Syros.
   const [mapTouched, setMapTouched] = useState(false);
   const [mapWaitedMs, setMapWaitedMs] = useState(0);
+  // SYC-871: the newest position with a known time. A photo with no position
+  // under a minute old gets a fresh lookup; the answer is tied to the photo.
+  const position = useFreshMapPosition({ photo, permission, coords, coordsAt });
   // SYC-524: whether the spotter answered the location card (either button,
   // or the small link) for this photo. Reset in resetMapStart.
   const [answeredThisPhoto, setAnsweredThisPhoto] = useState(false);
@@ -441,8 +446,14 @@ export default function SpotScreen() {
       mapStart,
       resolveMapStart({
         source: pickSource,
-        phone: { coords, denied, loading: locating },
+        phone: {
+          coords: position?.coords ?? null,
+          at: position?.at ?? null,
+          denied,
+          loading: locating,
+        },
         waitedMs: mapWaitedMs,
+        now: Date.now(),
         ask: locationAsk,
       }),
       mapTouched,
@@ -452,7 +463,7 @@ export default function SpotScreen() {
       setMapStartKey((k) => k + 1);
       setPickedCoords({ latitude: next.coords.latitude, longitude: next.coords.longitude });
     }
-  }, [photo, pickSource, coords, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk]);
+  }, [photo, pickSource, position, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk]);
   const onMapMoved = (next: { latitude: number; longitude: number }) => {
     if (mapStart && isSpotterMove(mapStart.coords, next)) setMapTouched(true);
     setPickedCoords(next);
