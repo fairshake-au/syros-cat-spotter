@@ -471,13 +471,19 @@ export function reviewPhotoKey(sightingId: number, role?: ReviewPhotoRole): stri
  * Copy a spot's photos under their review keys. A copy, never a move: the
  * queued item's own files stay until the queue removes them. A photo that
  * can't be copied is simply absent; this never throws.
+ *
+ * The photo with no role is the cover. A role photo that IS the cover (the
+ * face photo, or the first when there is no face) is not saved a second time:
+ * `coverUri` names it, and defaults to the role-less photo's own uri.
  */
 export async function keepReviewPhotos(
   sightingId: number,
   photos: { role?: ReviewPhotoRole; uri: string; base64?: string }[],
+  coverUri: string | undefined = photos.find((p) => !p.role)?.uri,
 ): Promise<void> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return;
   for (const photo of photos) {
+    if (photo.role && photo.uri === coverUri) continue;
     try {
       let uri: string | undefined = photo.uri;
       let base64 = photo.base64;
@@ -494,29 +500,40 @@ export async function keepReviewPhotos(
   }
 }
 
+async function reviewPhotoExists(key: string): Promise<boolean> {
+  try {
+    return supportsPhotoFiles
+      ? (await FileSystem.getInfoAsync(photoPath(key))).exists
+      : !!(await photoStore()?.getPhoto(key));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The review photos that exist for a sighting, cover first, then first, face,
- * body. Read by key from the sighting's own id, never from a route.
+ * The review photos that exist for a sighting: the cover, then the first (when
+ * the cover is the face), then the body. Each photo is listed once. The cover's
+ * role comes from the others: with a first photo kept beside it the cover is
+ * the face; alone it is the first. Read by key from the sighting's own id,
+ * never from a route.
  */
 export async function listReviewPhotos(
   sightingId: number,
-): Promise<{ role?: ReviewPhotoRole; uri: string }[]> {
+): Promise<{ role: ReviewPhotoRole; uri: string }[]> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return [];
-  const found: { role?: ReviewPhotoRole; uri: string }[] = [];
-  for (const role of REVIEW_PHOTO_ORDER) {
+  const uriOf = (role?: ReviewPhotoRole) => {
     const key = reviewPhotoKey(sightingId, role);
-    const uri = supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`;
-    let exists = false;
-    try {
-      if (supportsPhotoFiles) {
-        exists = (await FileSystem.getInfoAsync(uri)).exists;
-      } else {
-        exists = !!(await photoStore()?.getPhoto(key));
-      }
-    } catch {
-      exists = false;
+    return supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`;
+  };
+  const found: { role: ReviewPhotoRole; uri: string }[] = [];
+  const hasFirst = await reviewPhotoExists(reviewPhotoKey(sightingId, 'first'));
+  if (await reviewPhotoExists(reviewPhotoKey(sightingId))) {
+    found.push({ role: hasFirst ? 'face' : 'first', uri: uriOf() });
+  }
+  for (const role of ['first', 'face', 'body'] as const) {
+    if (role === 'first' ? hasFirst : await reviewPhotoExists(reviewPhotoKey(sightingId, role))) {
+      found.push({ role, uri: uriOf(role) });
     }
-    if (exists) found.push(role ? { role, uri } : { uri });
   }
   return found;
 }

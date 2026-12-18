@@ -65,7 +65,7 @@ describe('sending a spot online', () => {
   it('keeps the first, face and body photos beside the cover', () => {
     const spot = read('app/(tabs)/spot.tsx');
     expect(spot).toMatch(
-      /keepReviewPhotos\(\s*result\.sightingId,\s*onlineSpotPhotos\(\s*photo,\s*inUse\s*\)/,
+      /keepReviewPhotos\(\s*result\.sightingId,\s*onlineSpotPhotos\(\s*photo,\s*inUse\s*\),\s*cover\.uri/,
     );
   });
 });

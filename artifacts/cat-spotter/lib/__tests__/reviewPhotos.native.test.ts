@@ -76,7 +76,7 @@ describe('reviewPhotoKey', () => {
 });
 
 describe('keepReviewPhotos and listReviewPhotos', () => {
-  it('copies every photo, leaves the originals, and lists cover, first, face, body', async () => {
+  it('copies every photo once, leaves the originals, and lists cover, first, body', async () => {
     files.set(path('q-first'), 'F');
     files.set(path('q-face'), 'C');
     files.set(path('q-body'), 'B');
@@ -88,13 +88,30 @@ describe('keepReviewPhotos and listReviewPhotos', () => {
     ]);
     expect(files.get(path('q-first'))).toBe('F');
     expect(files.get(path('q-face'))).toBe('C');
+    // The face photo is the cover, so it is saved once, as the cover.
+    expect(files.has(path('review-7-face'))).toBe(false);
     expect(await listReviewPhotos(7)).toEqual([
-      { uri: path('review-7') },
+      { role: 'face', uri: path('review-7') },
       { role: 'first', uri: path('review-7-first') },
-      { role: 'face', uri: path('review-7-face') },
       { role: 'body', uri: path('review-7-body') },
     ]);
-    expect(files.get(path('review-7-face'))).toBe('C');
+    expect(files.get(path('review-7'))).toBe('C');
+  });
+
+  it('with no face photo the first photo is the cover and is saved once', async () => {
+    files.set(path('q-first'), 'F');
+    await keepReviewPhotos(7, [
+      { uri: path('q-first') },
+      { role: 'first', uri: path('q-first') },
+    ]);
+    expect(files.has(path('review-7-first'))).toBe(false);
+    expect(await listReviewPhotos(7)).toEqual([{ role: 'first', uri: path('review-7') }]);
+  });
+
+  it('skips a role photo that is the named cover, even when the cover is saved elsewhere', async () => {
+    files.set(path('q-face'), 'C');
+    await keepReviewPhotos(7, [{ role: 'face', uri: path('q-face') }], path('q-face'));
+    expect(files.has(path('review-7-face'))).toBe(false);
   });
 
   it('lists only the photos that exist', async () => {
@@ -158,7 +175,7 @@ describe('keepThenRemove (finishing a queued spot)', () => {
       },
     );
     expect(removed).toEqual(['q']);
-    expect((await listReviewPhotos(7)).map((p) => p.role)).toEqual([undefined, 'first', 'face']);
+    expect((await listReviewPhotos(7)).map((p) => p.role)).toEqual(['face', 'first']);
     // The cover of a spot with a face photo is the face photo.
     expect(files.get(path('review-7'))).toBe('C');
   });

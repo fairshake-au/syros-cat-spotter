@@ -1280,7 +1280,7 @@ export default function SpotScreen() {
             // SYC-870: the first, face and body photos are kept too, for the
             // result screens. Failures leave a photo absent, nothing more.
             if (!keptInList) {
-              await keepReviewPhotos(result.sightingId, onlineSpotPhotos(photo, inUse));
+              await keepReviewPhotos(result.sightingId, onlineSpotPhotos(photo, inUse), cover.uri);
             }
             dispatchHint({ kind: 'sent' });
             clearPhoto();

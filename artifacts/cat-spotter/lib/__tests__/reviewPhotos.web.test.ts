@@ -53,9 +53,8 @@ describe('keepReviewPhotos and listReviewPhotos on the web', () => {
     expect(fake.text('q-face')).toBe('C');
     expect(fake.text('review-7')).toBe('C');
     expect(await listReviewPhotos(7)).toEqual([
-      { uri: 'idb:review-7' },
+      { role: 'face', uri: 'idb:review-7' },
       { role: 'first', uri: 'idb:review-7-first' },
-      { role: 'face', uri: 'idb:review-7-face' },
     ]);
   });
 
@@ -97,7 +96,8 @@ describe('keepThenRemove on the web', () => {
     });
     expect(removed).toEqual(['q']);
     expect(fake.text('review-7')).toBe('F');
-    expect(fake.text('review-7-first')).toBe('F');
+    // The first photo is the cover here, so it is kept once.
+    expect(await listReviewPhotos(7)).toEqual([{ role: 'first', uri: 'idb:review-7' }]);
   });
 
   it('still removes the item when the copy fails', async () => {
