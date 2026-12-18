@@ -9,6 +9,8 @@ import { fonts, radii, spacing } from '@/constants/theme';
 /** A double-tap zooms to this, about the tapped point; a second double-tap zooms back out. */
 const DOUBLE_TAP_SCALE = 2.5;
 const SETTLE_MS = 180;
+/** A tap this soon after a drag or pinch ended is that gesture's tail. */
+const GESTURE_TAIL_MS = 150;
 
 /**
  * Zoom and move around the photo it holds (SYC-870). Pinch, drag and
@@ -43,6 +45,9 @@ export function ZoomablePhoto({
   const savedY = useSharedValue(0);
   const boxW = useSharedValue(0);
   const boxH = useSharedValue(0);
+  // A drag or pinch is under way, or ended a moment ago: a tap in that time is its tail, not a tap.
+  const gesturing = useSharedValue(false);
+  const gestureEndedAt = useSharedValue(0);
   const areaRef = useRef<View>(null);
   // The latest onTap, for the tap handler (which runs on the JS thread but is rebuilt only when the parent renders).
   const onTapRef = useRef(onTap);
@@ -111,6 +116,9 @@ export function ZoomablePhoto({
   }, [setZoom, savedScale]);
 
   const pinch = Gesture.Pinch()
+    .onStart(() => {
+      gesturing.value = true;
+    })
     .onUpdate((e) => {
       // About the fingers' centre, from where this pinch started, so moving the fingers moves the photo too.
       const to = zoomAbout(
@@ -127,10 +135,17 @@ export function ZoomablePhoto({
       savedScale.value = scale.value;
       savedX.value = x.value;
       savedY.value = y.value;
+    })
+    .onFinalize(() => {
+      gesturing.value = false;
+      gestureEndedAt.value = Date.now();
     });
 
   const pan = Gesture.Pan()
     .maxPointers(1)
+    .onStart(() => {
+      gesturing.value = true;
+    })
     .onUpdate((e) => {
       const o = clampOffset(
         { x: savedX.value + e.translationX, y: savedY.value + e.translationY },
@@ -143,10 +158,16 @@ export function ZoomablePhoto({
     .onEnd(() => {
       savedX.value = x.value;
       savedY.value = y.value;
+    })
+    .onFinalize(() => {
+      gesturing.value = false;
+      gestureEndedAt.value = Date.now();
     });
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
+    .maxDistance(10)
+    .maxDelay(250)
     .onEnd((e, success) => {
       if (!success) return;
       const to = zoomAbout(
@@ -167,9 +188,14 @@ export function ZoomablePhoto({
   // it only fires once the double-tap has failed.
   const singleTap = Gesture.Tap()
     .numberOfTaps(1)
+    .maxDistance(10)
+    .maxDuration(250)
     .runOnJS(true)
     .onEnd((_e, success) => {
-      if (success && savedScale.value <= 1) onTapRef.current?.();
+      if (!success || savedScale.value > 1) return;
+      // The tail of a flick or a pinch can look like a tap, and can beat the pinch saving its scale.
+      if (gesturing.value || Date.now() - gestureEndedAt.value < GESTURE_TAIL_MS) return;
+      onTapRef.current?.();
     });
 
   const photoStyle = useAnimatedStyle(() => ({

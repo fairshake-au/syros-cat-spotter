@@ -275,6 +275,49 @@ describe('panning, zooming about a point, and tapping (the gesture callbacks, ca
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('a tap needs to stay put and be quick: a flick is not a tap', () => {
+    open();
+    const single = lastGesture('tap', 1);
+    const dbl = lastGesture('tap', 2);
+    expect(single.config.maxDistance).toEqual([10]);
+    expect(dbl.config.maxDistance).toEqual([10]);
+    expect(single.config.maxDuration).toEqual([250]);
+    expect(dbl.config.maxDelay).toEqual([250]);
+  });
+
+  it('a flick or the end of a pinch at 1x does not close it, even if the tap lands after the gesture ends', () => {
+    const onClose = vi.fn();
+    open(onClose);
+    const tap = () => lastGesture('tap', 1).handlers.onEnd({}, true);
+    // A drag in progress.
+    lastGesture('pan').handlers.onStart();
+    tap();
+    lastGesture('pan').handlers.onFinalize();
+    tap(); // and straight after it ends
+    // A pinch ending back at 1x.
+    lastGesture('pinch').handlers.onStart();
+    lastGesture('pinch').handlers.onEnd();
+    tap();
+    lastGesture('pinch').handlers.onFinalize();
+    tap();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a plain tap at 1x still closes it, once the last gesture is well over', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const onClose = vi.fn();
+      open(onClose);
+      lastGesture('pan').handlers.onStart();
+      lastGesture('pan').handlers.onFinalize();
+      vi.advanceTimersByTime(500);
+      lastGesture('tap', 1).handlers.onEnd({}, true);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the + button keeps the photo centred while zoomed and moved', () => {
     const { getByLabelText } = open();
     fireEvent.click(getByLabelText(TRANSLATIONS.en.mapZoomIn));
