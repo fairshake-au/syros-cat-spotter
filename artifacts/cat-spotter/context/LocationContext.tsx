@@ -14,6 +14,7 @@ import { nativeLocationIsOff, positionTime } from '@/lib/currentPosition';
 import { useDevice } from '@/context/DeviceContext';
 import {
   getLocationPermission,
+  isRefused,
   mapNativePermission,
   type LocationPermission,
 } from '@/lib/locationPermission';
@@ -192,7 +193,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       // A reading just made means it was allowed, whatever an older browser's
       // query still says ("prompt" on Safari), as after askAndLocate's web fix.
       // Only a browser that says denied is believed over it.
-      if (known && perm !== 'denied-final' && perm !== 'denied-can-ask') {
+      if (known && !isRefused(perm)) {
         perm = 'granted';
         applyChoice('shared');
         void writeLocationChoice(AsyncStorage, 'shared');
@@ -348,7 +349,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   }, [applyChoice]);
 
   const denied =
-    permission === 'denied-final' || permission === 'denied-can-ask' || lastAskFailed;
+    isRefused(permission) || lastAskFailed;
   const loading = inFlight > 0;
 
   const value = useMemo(
