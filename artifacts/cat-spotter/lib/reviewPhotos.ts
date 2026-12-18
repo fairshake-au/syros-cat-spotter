@@ -24,3 +24,17 @@ export async function keepThenRemove(
   ]).catch(() => {});
   await remove(item.localId);
 }
+
+/**
+ * The photos of a spot sent at once, by role: the first photo and each extra
+ * in use. (The cover is saved separately, under review-<id>.)
+ */
+export function onlineSpotPhotos(
+  photo: { uri: string; base64: string },
+  inUse: { role: 'face' | 'body'; photo: { uri: string; base64: string } }[],
+): { role: 'first' | 'face' | 'body'; uri: string; base64: string }[] {
+  return [
+    { role: 'first', uri: photo.uri, base64: photo.base64 },
+    ...inUse.map((e) => ({ role: e.role, uri: e.photo.uri, base64: e.photo.base64 })),
+  ];
+}

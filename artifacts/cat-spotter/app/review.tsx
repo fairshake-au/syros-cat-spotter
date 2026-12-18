@@ -63,6 +63,8 @@ import {
 import { reviewReportHandoff } from "@/lib/reportHandoff";
 import { reportPhoneWait, startPhoneWait } from "@/lib/phoneWait";
 import { deleteReviewPhoto } from "@/lib/pendingPhotos";
+import { keepThenRemove } from "@/lib/reviewPhotos";
+import { useDeleteReviewPhotosOnLeave } from "@/hooks/useDeleteReviewPhotosOnLeave";
 import { goToSpotTab } from "@/lib/goToSpotTab";
 import { markLeftUnfinished } from "@/lib/leftUnfinished";
 import { useBannerAreaReserve } from "@/lib/bannerArea";
@@ -211,6 +213,8 @@ export default function ReviewScreen() {
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResolveResult | null>(null);
+  // The spot's photos stay until the spotter leaves a result (SYC-870).
+  useDeleteReviewPhotosOnLeave(sightingId, !!result);
   // SYC-706: the badges this spot earned play right after "well done" and
   // before the questions. `claimMoment` keeps the app-wide queue from
   // playing the same moment a second time.
@@ -344,13 +348,14 @@ export default function ReviewScreen() {
   const finishAndInvalidate = async (res: ResolveResult) => {
     if (res.momentId != null) claimMoment(res.momentId);
     setResult(res);
-    // A resolved review's photo has done its job: a queued item's goes with
-    // the item; an online submission's review-<id> photo is deleted now
-    // (the sweep would otherwise keep it for seven days).
-    if (data.localId) await remove(data.localId);
-    // Deleted by the sighting's own id, never by the route's photoRef: the
-    // route can be crafted, and it must not choose what gets deleted.
-    if (data.photoRef) deleteReviewPhoto(data.sightingId).catch(() => {});
+    // The spot's photos are kept for the result screens until the spotter
+    // leaves (useDeleteReviewPhotosOnLeave). A queued item's are copied first,
+    // then the item is removed, so a finished spot can't come back; a failed
+    // copy never stops the finish. An online spot's were saved when it was sent.
+    if (data.localId) {
+      if (queuedItem) await keepThenRemove(data.sightingId, queuedItem, remove);
+      else await remove(data.localId);
+    }
     // SYC-166 Decision C2: picking this photo again offers "Open that
     // sighting", which goes to this cat's page. Never throws.
     void linkRecentPhotoToCat(
