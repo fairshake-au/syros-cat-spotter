@@ -486,13 +486,15 @@ export async function keepReviewPhotos(
       continue;
     }
     try {
-      let uri: string | undefined = photo.uri;
-      let base64 = photo.base64;
+      const uri: string | undefined = photo.uri;
+      const base64 = photo.base64;
       if (isStoredPhotoRef(photo.uri)) {
-        const read = await readPendingPhoto(photo.uri);
-        if (read.status !== 'ok') continue;
-        uri = undefined;
-        base64 = read.base64;
+        // Store to store, as the bytes it already holds: no base64 round trip.
+        const store = photoStore();
+        const held = await store?.getPhoto(idbId(photo.uri));
+        if (!store || !held) continue;
+        await store.putPhoto(reviewPhotoKey(sightingId, photo.role), { ...held, savedAt: Date.now() });
+        continue;
       }
       await savePendingPhoto(reviewPhotoKey(sightingId, photo.role), uri, base64);
     } catch {

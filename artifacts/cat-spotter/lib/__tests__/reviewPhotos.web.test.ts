@@ -58,6 +58,14 @@ describe('keepReviewPhotos and listReviewPhotos on the web', () => {
     ]);
   });
 
+  it('copies an idb: photo from store to store, with no base64 round trip or read-back', async () => {
+    fake.seed('q-first', 'F');
+    const get = vi.spyOn(fake.adapter, 'getPhoto');
+    await keepReviewPhotos(7, [{ role: 'first', uri: 'idb:q-first' }]);
+    expect(fake.text('review-7-first')).toBe('F');
+    expect(get.mock.calls.map((c) => c[0])).toEqual(['q-first']);
+  });
+
   it('keeps an inline photo from its base64', async () => {
     await keepReviewPhotos(7, [{ role: 'body', uri: 'blob:x', base64: b64('B') }]);
     expect(fake.text('review-7-body')).toBe('B');

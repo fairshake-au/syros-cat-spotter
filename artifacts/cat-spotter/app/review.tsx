@@ -356,6 +356,8 @@ export default function ReviewScreen() {
   const finishAndInvalidate = async (res: ResolveResult) => {
     if (res.momentId != null) claimMoment(res.momentId);
     setResult(res);
+    // Before the copying below, which can take a while.
+    queryClient.invalidateQueries();
     // The spot's photos are kept for the result screens until the spotter
     // leaves (useDeleteReviewPhotosOnLeave). A queued item's are copied first,
     // then the item is removed, so a finished spot can't come back; a failed
@@ -379,7 +381,6 @@ export default function ReviewScreen() {
       res.cat.id,
       Date.now(),
     );
-    queryClient.invalidateQueries();
   };
 
   // Sending any choice needs signal (spec §4.5). It is always attempted (the

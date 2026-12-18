@@ -52,6 +52,11 @@ describe('the result screen', () => {
     expect(review).toMatch(/shownSighting = useRef/);
   });
 
+  it('refreshes the app\'s data before the copying, which can take a while', () => {
+    expect(finish.indexOf('queryClient.invalidateQueries()')).toBeGreaterThan(-1);
+    expect(finish.indexOf('queryClient.invalidateQueries()')).toBeLessThan(finish.indexOf('keepThenRemove('));
+  });
+
   it('does not delete the review photos on finishing (they stay until it closes)', () => {
     expect(finish).not.toMatch(/deleteReviewPhoto/);
   });

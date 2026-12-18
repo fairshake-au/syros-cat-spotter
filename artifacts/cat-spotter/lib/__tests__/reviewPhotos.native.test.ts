@@ -4,7 +4,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { files, mtimes, failCopyTo, DOC_DIR } = vi.hoisted(() => ({
+const { files, mtimes, failCopyTo, hangCopy, DOC_DIR } = vi.hoisted(() => ({
+  hangCopy: { on: false },
   files: new Map<string, string>(),
   /** Modification time in seconds, as expo-file-system reports it. */
   mtimes: new Map<string, number>(),
@@ -19,6 +20,7 @@ vi.mock('expo-file-system/legacy', () => ({
   EncodingType: { Base64: 'base64' },
   makeDirectoryAsync: vi.fn(async () => {}),
   copyAsync: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+    if (hangCopy.on) await new Promise(() => {});
     if (failCopyTo.match && to.includes(failCopyTo.match)) throw new Error('disk full');
     const content = files.get(from);
     if (content === undefined) throw new Error('source missing');
@@ -64,6 +66,7 @@ beforeEach(() => {
   files.clear();
   mtimes.clear();
   failCopyTo.match = null;
+  hangCopy.on = false;
 });
 
 describe('reviewPhotoKey', () => {
@@ -205,6 +208,25 @@ describe('keepThenRemove (finishing a queued spot)', () => {
     );
     expect(removed).toEqual(['q']);
     expect(await listReviewPhotos(7)).toEqual([]);
+  });
+});
+
+describe('keepThenRemove with a copy that never finishes', () => {
+  it('carries on and removes the queued item after about ten seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      files.set(path('q-first'), 'F');
+      hangCopy.on = true;
+      const removed: string[] = [];
+      const done = keepThenRemove(7, { localId: 'q', photoUri: path('q-first') } as never, async (id) => void removed.push(id));
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(removed).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await done;
+      expect(removed).toEqual(['q']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
