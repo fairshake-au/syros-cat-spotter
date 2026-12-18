@@ -15,6 +15,10 @@ const m = vi.hoisted(() => ({
   resolveSighting: vi.fn(),
   listReviewPhotos: vi.fn(async (_id: number) => [] as { role: string; uri: string }[]),
   deleteReviewPhoto: vi.fn(async (_id: number) => {}),
+  keepReviewPhotos: vi.fn(async (..._a: unknown[]) => {}),
+  remove: vi.fn(async (_id: string) => {}),
+  pending: [] as unknown[],
+  order: [] as string[],
 }));
 
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
@@ -70,7 +74,7 @@ vi.mock('@/context/LanguageContext', async () => {
   return { useLanguage: () => ({ t: (key: string) => TRANSLATIONS.en[key] ?? key, language: 'en' }) };
 });
 vi.mock('@/context/OfflineContext', () => ({
-  useOffline: () => ({ remove: vi.fn(async () => {}), pending: [], isOnline: true, updateReview: vi.fn(async () => {}) }),
+  useOffline: () => ({ remove: m.remove, pending: m.pending, isOnline: true, updateReview: vi.fn(async () => {}) }),
 }));
 vi.mock('@/context/DeviceContext', () => ({ useDevice: () => ({ deviceId: 'device-1' }) }));
 vi.mock('@/context/AppSettingsContext', () => ({ useAppSettings: () => ({ donateHost: 'example.org' }) }));
@@ -91,7 +95,7 @@ vi.mock('@/components/SightingQuestions', () => ({
 }));
 vi.mock('@/components/celebration/BadgeCelebration', () => ({ BadgeCelebration: () => null }));
 vi.mock('@/context/CelebrationContext', () => ({ useCelebration: () => ({ pending: false, claimMoment: vi.fn() }) }));
-vi.mock('@/lib/pendingPhotos', () => ({ deleteReviewPhoto: m.deleteReviewPhoto, listReviewPhotos: m.listReviewPhotos }));
+vi.mock('@/lib/pendingPhotos', () => ({ deleteReviewPhoto: m.deleteReviewPhoto, listReviewPhotos: m.listReviewPhotos, keepReviewPhotos: m.keepReviewPhotos }));
 vi.mock('@/lib/recentPhotos', () => ({ linkRecentPhotoToCat: vi.fn(async () => {}) }));
 vi.mock('@/lib/reportHandoff', () => ({ reviewReportHandoff: vi.fn(() => ({})) }));
 
@@ -124,6 +128,11 @@ function open(over: Parameters<typeof buildReviewParams>[0] = {}) {
 const viewer = () => screen.queryByTestId('sighting-photo-viewer');
 
 beforeEach(() => {
+  m.pending = [];
+  m.order = [];
+  m.remove.mockImplementation(async () => void m.order.push('remove'));
+  m.keepReviewPhotos.mockImplementation(async () => void m.order.push('keep'));
+  m.deleteReviewPhoto.mockImplementation(async () => void m.order.push('delete'));
   m.listReviewPhotos.mockImplementation(async () => KEPT);
 });
 afterEach(() => {
@@ -234,4 +243,51 @@ describe('the result screen', () => {
     expect(within(questions).queryByTestId('result-photo')).toBeNull();
   });
 
+});
+
+describe('a queued spot finishing (SYC-870)', () => {
+  const item = { localId: 'q1', photoUri: 'file:///q1.jpg', status: 'review', lat: 37.44, lng: 24.94 };
+  const finishQueued = async () => {
+    m.pending = [item];
+    m.resolveSighting.mockResolvedValueOnce({
+      cat: { id: 1, name: 'Alpha', photoUrl: '/api/photos/1' },
+      isNewCat: false, pointsAwarded: 15, pointsReason: null, newBadges: [], momentId: null, askEarTip: false,
+      profile: { badgeProgress: [], newBadgeIds: [] },
+    });
+    const view = open({ localId: 'q1', photoRef: undefined });
+    await waitFor(() => expect(screen.getAllByTestId('match-photo-yours')).toHaveLength(3));
+    fireEvent.click((await screen.findAllByText("That's the one"))[0]);
+    return { view, questions: await screen.findByTestId('questions') };
+  };
+
+  it('copies the photos, removes the item, still shows your photo, and deletes the copies on leaving', async () => {
+    const { view, questions } = await finishQueued();
+    expect(within(questions).getByTestId('result-photo')).toBeTruthy();
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith('q1'));
+    expect(m.keepReviewPhotos).toHaveBeenCalled();
+    expect(m.order.indexOf('keep')).toBeLessThan(m.order.indexOf('remove'));
+    expect(m.deleteReviewPhoto).not.toHaveBeenCalled();
+    view.unmount();
+    expect(m.deleteReviewPhoto).toHaveBeenCalledWith(574);
+  });
+
+  it('deletes the copies itself when the screen is left while they are still being written', async () => {
+    let finishCopy: () => void = () => {};
+    m.keepReviewPhotos.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCopy = () => {
+            m.order.push('copied');
+            resolve();
+          };
+        }),
+    );
+    const { view } = await finishQueued();
+    await waitFor(() => expect(m.keepReviewPhotos).toHaveBeenCalled());
+    view.unmount();
+    expect(m.deleteReviewPhoto).toHaveBeenCalledTimes(1);
+    finishCopy();
+    await waitFor(() => expect(m.deleteReviewPhoto).toHaveBeenCalledTimes(2));
+    expect(m.order).toEqual(['delete', 'copied', 'remove', 'delete']);
+  });
 });
