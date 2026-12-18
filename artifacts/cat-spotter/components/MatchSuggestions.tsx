@@ -61,7 +61,7 @@ export function MatchSuggestions({
                     </Text>
                     <OpenablePhoto
                       photos={yourPhotos}
-                      label={t('yourPhoto')}
+                      label={t('yourPhotoNextTo').replace('{name}', () => name)}
                       style={styles.photo}
                       testID="match-photo-yours"
                     />

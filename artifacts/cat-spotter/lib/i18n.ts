@@ -407,6 +407,7 @@ const en: Dict = {
   mapFullScreen: 'Show the map full screen',
   photoOpenFullScreen: 'Show the photo full screen',
   matchZoomHint: 'Tap a photo to zoom in.',
+  yourPhotoNextTo: 'Your photo, next to {name}',
   mapResetNorth: 'Turn the map back to north',
   // SYC-705: the website map when MapLibre can't draw or can't download.
   mapNoWebgl: 'The map can’t show in this browser.',
@@ -1453,6 +1454,7 @@ const el: Dict = {
   mapFullScreen: 'Χάρτης σε πλήρη οθόνη',
   photoOpenFullScreen: 'Η φωτογραφία σε πλήρη οθόνη',
   matchZoomHint: 'Πάτα μια φωτογραφία για μεγέθυνση.',
+  yourPhotoNextTo: 'Η φωτογραφία σας, δίπλα στην πρόταση {name}',
   mapResetNorth: 'Γύρνα τον χάρτη ξανά προς τον βορρά',
   mapNoWebgl: 'Ο χάρτης δεν μπορεί να εμφανιστεί σε αυτόν τον browser.',
   mapLoadFailed: 'Ο χάρτης δεν φόρτωσε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.',
@@ -2461,6 +2463,7 @@ const fr: Dict = {
   mapFullScreen: 'Afficher la carte en plein écran',
   photoOpenFullScreen: 'Afficher la photo en plein écran',
   matchZoomHint: 'Appuie sur une photo pour zoomer.',
+  yourPhotoNextTo: 'Ta photo, à côté de {name}',
   mapResetNorth: 'Remets la carte face au nord',
   mapNoWebgl: 'La carte ne peut pas s’afficher dans ce navigateur.',
   mapLoadFailed: 'La carte n’a pas pu se charger. Vérifie ta connexion et réessaie.',

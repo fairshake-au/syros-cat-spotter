@@ -73,6 +73,17 @@ describe('MatchSuggestions', () => {
     expect(within(cards[0]).getByText("That's the one")).toBeTruthy();
   });
 
+  it('names each Your photo button for the suggestion it belongs to', () => {
+    show(FOUR.slice(0, 2));
+    const names = Array.from(document.querySelectorAll('[data-testid="match-photo-yours"]')).map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(names).toEqual([
+      'Your photo, next to Alpha, Show the photo full screen',
+      'Your photo, next to Beta, Show the photo full screen',
+    ]);
+  });
+
   it('never shows more than three suggestions', () => {
     show(FOUR);
     expect(document.querySelectorAll('[data-testid^="match-suggestion-"]')).toHaveLength(3);
