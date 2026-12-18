@@ -44,40 +44,21 @@ export function MatchSuggestions({
         const pct = Math.round(c.confidence * 100);
         const tone = confidenceTone(c.confidence);
         const name = catDisplayName(c, t);
-        const theirs: ViewerPhoto[] = c.photoUrl
-          ? [{ key: `cat-${c.catId}`, label: name, url: c.photoUrl }]
-          : [];
         return (
           <View key={c.catId} testID={`match-suggestion-${c.catId}`}>
             <Card padding={12} style={styles.candidate}>
               <View style={styles.pair}>
-                {yourPhotos.length > 0 ? (
-                  <View style={styles.side}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.photoLabel, { color: colors.mutedForeground }]}
-                    >
-                      {t('yourPhoto')}
-                    </Text>
-                    <OpenablePhoto
-                      photos={yourPhotos}
-                      label={t('yourPhotoNextTo').replace('{name}', () => name)}
-                      style={styles.photo}
-                      testID="match-photo-yours"
-                    />
-                  </View>
-                ) : null}
-                {theirs.length > 0 ? (
-                  <View style={styles.side}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.photoLabel, { color: colors.mutedForeground }]}
-                    >
-                      {name}
-                    </Text>
-                    <OpenablePhoto photos={theirs} style={styles.photo} testID="match-photo-cat" />
-                  </View>
-                ) : null}
+                <PhotoSide
+                  label={t('yourPhoto')}
+                  photos={yourPhotos}
+                  a11yLabel={t('yourPhotoNextTo').replace('{name}', () => name)}
+                  testID="match-photo-yours"
+                />
+                <PhotoSide
+                  label={name}
+                  photos={c.photoUrl ? [{ key: `cat-${c.catId}`, label: name, url: c.photoUrl }] : []}
+                  testID="match-photo-cat"
+                />
               </View>
               <View style={styles.nameRow}>
                 <Text
@@ -142,3 +123,27 @@ const styles = StyleSheet.create({
   name: { fontSize: fontSizes.md, fontFamily: fonts.displayBold, flexShrink: 1 },
   reasoning: { fontSize: fontSizes['2xs'], fontFamily: fonts.body },
 });
+
+/** One side of the pair: a caption over an openable photo; nothing when there is no photo. */
+function PhotoSide({
+  label,
+  photos,
+  a11yLabel,
+  testID,
+}: {
+  label: string;
+  photos: ViewerPhoto[];
+  a11yLabel?: string;
+  testID: string;
+}) {
+  const colors = useColors();
+  if (photos.length === 0) return null;
+  return (
+    <View style={styles.side}>
+      <Text numberOfLines={1} style={[styles.photoLabel, { color: colors.mutedForeground }]}>
+        {label}
+      </Text>
+      <OpenablePhoto photos={photos} label={a11yLabel} style={styles.photo} testID={testID} />
+    </View>
+  );
+}
