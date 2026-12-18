@@ -13,6 +13,8 @@ export function spotViewerPhotos(
 ): ViewerPhoto[] {
   return photos
     .filter((p) => !!p.uri || !!p.base64)
+    // One photo for each role, so React never sees two with the same key.
+    .filter((p, i, all) => all.findIndex((q) => q.role === p.role && (!!q.uri || !!q.base64)) === i)
     .map((p) => ({ key: p.role, label: t(LABEL[p.role]), uri: p.uri, base64: p.base64 }));
 }
 

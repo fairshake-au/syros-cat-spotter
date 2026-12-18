@@ -21,6 +21,22 @@ describe('spotViewerPhotos', () => {
     ]);
   });
 
+  it('keeps only the first photo of a role, so no two share a key', () => {
+    expect(
+      spotViewerPhotos(
+        [
+          { role: 'face', uri: 'u1' },
+          { role: 'face', uri: 'u2' },
+          { role: 'body', uri: 'u3' },
+        ],
+        t,
+      ).map((p) => [p.key, p.uri]),
+    ).toEqual([
+      ['face', 'u1'],
+      ['body', 'u3'],
+    ]);
+  });
+
   it('leaves out a photo with neither a uri nor bytes', () => {
     expect(spotViewerPhotos([{ role: 'first', uri: '' }], t)).toEqual([]);
   });
