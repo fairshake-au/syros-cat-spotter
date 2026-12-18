@@ -108,8 +108,20 @@ describe('keepReviewPhotos and listReviewPhotos', () => {
     expect(await listReviewPhotos(7)).toEqual([{ role: 'first', uri: path('review-7') }]);
   });
 
+  it('keeps the role copy when the cover copy failed, so the photo is not lost', async () => {
+    files.set(path('q-face'), 'C');
+    failCopyTo.match = 'review-7.jpg';
+    await keepReviewPhotos(7, [
+      { uri: path('q-face') },
+      { role: 'face', uri: path('q-face') },
+    ]);
+    expect(files.get(path('review-7-face'))).toBe('C');
+    expect((await listReviewPhotos(7)).map((p) => p.uri)).toEqual([path('review-7-face')]);
+  });
+
   it('skips a role photo that is the named cover, even when the cover is saved elsewhere', async () => {
     files.set(path('q-face'), 'C');
+    files.set(path('review-7'), 'C');
     await keepReviewPhotos(7, [{ role: 'face', uri: path('q-face') }], path('q-face'));
     expect(files.has(path('review-7-face'))).toBe(false);
   });

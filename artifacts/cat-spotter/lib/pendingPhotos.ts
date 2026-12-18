@@ -473,8 +473,9 @@ export function reviewPhotoKey(sightingId: number, role?: ReviewPhotoRole): stri
  * can't be copied is simply absent; this never throws.
  *
  * The photo with no role is the cover. A role photo that IS the cover (the
- * face photo, or the first when there is no face) is not saved a second time:
- * `coverUri` names it, and defaults to the role-less photo's own uri.
+ * face photo, or the first when there is no face) is not saved a second time
+ * once the cover copy exists: `coverUri` names it, and defaults to the role-less
+ * photo's own uri.
  */
 export async function keepReviewPhotos(
   sightingId: number,
@@ -483,7 +484,10 @@ export async function keepReviewPhotos(
 ): Promise<void> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return;
   for (const photo of photos) {
-    if (photo.role && photo.uri === coverUri) continue;
+    // Only when the cover copy is really there; if it failed, this one is the photo.
+    if (photo.role && photo.uri === coverUri && (await reviewPhotoExists(reviewPhotoKey(sightingId)))) {
+      continue;
+    }
     try {
       let uri: string | undefined = photo.uri;
       let base64 = photo.base64;
