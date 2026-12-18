@@ -53,3 +53,25 @@ export function scaleFromWheel(scale: number, deltaY: number): number {
   'worklet';
   return clampScale(scale * Math.exp(-deltaY * 0.01));
 }
+
+export interface Zoom extends Offset {
+  scale: number;
+}
+
+/**
+ * Zoom to `toScale` around `focal`, a point given from the middle of `box`
+ * (the pinch centre, the double-tap, the mouse pointer), so the spot of the
+ * photo under it stays under it. A focal point of {0, 0} keeps the photo
+ * centred (the + and - buttons). The result is kept on the screen.
+ */
+export function zoomAbout(from: Zoom, toScale: number, focal: Offset, box: Box): Zoom {
+  'worklet';
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isNaN(toScale) ? MIN_SCALE : toScale));
+  const ratio = scale / from.scale;
+  const offset = clampOffset(
+    { x: focal.x - (focal.x - from.x) * ratio, y: focal.y - (focal.y - from.y) * ratio },
+    scale,
+    box,
+  );
+  return { scale, x: offset.x, y: offset.y };
+}

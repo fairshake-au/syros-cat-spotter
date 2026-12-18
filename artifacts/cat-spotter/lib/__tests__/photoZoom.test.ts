@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SCALE, MIN_SCALE, clampOffset, clampScale, scaleFromWheel, stepScale } from '../photoZoom';
+import { MAX_SCALE, MIN_SCALE, clampOffset, clampScale, scaleFromWheel, stepScale, zoomAbout } from '../photoZoom';
 
 describe('clampScale', () => {
   it('runs from 1 to 5', () => {
@@ -52,5 +52,39 @@ describe('scaleFromWheel (a trackpad pinch on the website)', () => {
   it('stays within 1 to 5', () => {
     expect(scaleFromWheel(1, 500)).toBe(1);
     expect(scaleFromWheel(5, -500)).toBe(5);
+  });
+});
+
+describe('zoomAbout (zoom around the point under the fingers)', () => {
+  const box = { width: 400, height: 600 };
+  const none = { scale: 1, x: 0, y: 0 };
+  it('keeps the point under the fingers where it is on screen', () => {
+    // A point 100 right and 50 up from the centre, zooming 1 -> 2: the photo shifts so that spot stays put.
+    const next = zoomAbout(none, 2, { x: 100, y: -50 }, box);
+    expect(next).toEqual({ scale: 2, x: -100, y: 50 });
+    // The photo point that was under the finger (100, -50) now sits at scale*q + t = 200 - 100 = 100.
+    expect(2 * 100 + next.x).toBe(100);
+  });
+  it('from a zoomed, moved photo, the same photo point stays under the finger', () => {
+    const from = { scale: 2, x: -60, y: 20 };
+    const focal = { x: 40, y: 30 };
+    const q = { x: (focal.x - from.x) / from.scale, y: (focal.y - from.y) / from.scale };
+    const next = zoomAbout(from, 3, focal, box);
+    expect(q.x * next.scale + next.x).toBeCloseTo(focal.x);
+    expect(q.y * next.scale + next.y).toBeCloseTo(focal.y);
+  });
+  it('with the focal point at the centre (the + and - buttons) the photo stays centred', () => {
+    expect(zoomAbout(none, 2, { x: 0, y: 0 }, box)).toEqual({ scale: 2, x: 0, y: 0 });
+    expect(zoomAbout({ scale: 2, x: 100, y: 0 }, 4, { x: 0, y: 0 }, box)).toEqual({ scale: 4, x: 200, y: 0 });
+  });
+  it('then clamps, so a point near the edge cannot pull the photo off screen', () => {
+    expect(zoomAbout(none, 2, { x: 200, y: -300 }, box)).toEqual({ scale: 2, x: -200, y: 300 });
+    expect(zoomAbout(none, 2, { x: 5000, y: 0 }, box).x).toBe(-200);
+  });
+  it('zooming back to 1 puts the photo back in the middle', () => {
+    expect(zoomAbout({ scale: 3, x: 300, y: -200 }, 1, { x: 80, y: 10 }, box)).toEqual({ scale: 1, x: 0, y: 0 });
+  });
+  it('clamps the new scale to 1..5', () => {
+    expect(zoomAbout(none, 50, { x: 0, y: 0 }, box).scale).toBe(5);
   });
 });
