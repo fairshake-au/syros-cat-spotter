@@ -1,0 +1,203 @@
+/**
+ * SYC-870 task 9: every photo of a spot is kept until the spotter leaves the
+ * result screen. Phone side: photos are files in the app's photos folder.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { files, mtimes, failCopyTo, DOC_DIR } = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  /** Modification time in seconds, as expo-file-system reports it. */
+  mtimes: new Map<string, number>(),
+  failCopyTo: { match: null as string | null },
+  DOC_DIR: 'file:///doc/',
+}));
+const PHOTOS_DIR = `${DOC_DIR}pending-photos`;
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('expo-file-system/legacy', () => ({
+  documentDirectory: DOC_DIR,
+  EncodingType: { Base64: 'base64' },
+  makeDirectoryAsync: vi.fn(async () => {}),
+  copyAsync: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+    if (failCopyTo.match && to.includes(failCopyTo.match)) throw new Error('disk full');
+    const content = files.get(from);
+    if (content === undefined) throw new Error('source missing');
+    files.set(to, content);
+  }),
+  writeAsStringAsync: vi.fn(async (uri: string, content: string) => {
+    files.set(uri, content);
+  }),
+  readAsStringAsync: vi.fn(async (uri: string) => {
+    const content = files.get(uri);
+    if (content === undefined) throw new Error('file missing');
+    return content;
+  }),
+  deleteAsync: vi.fn(async (uri: string) => {
+    files.delete(uri);
+  }),
+  getInfoAsync: vi.fn(async (uri: string) =>
+    files.has(uri)
+      ? { exists: true, modificationTime: mtimes.get(uri) ?? Date.now() / 1000 }
+      : { exists: false },
+  ),
+  readDirectoryAsync: vi.fn(async (dir: string) =>
+    [...files.keys()]
+      .filter((u) => u.startsWith(`${dir}/`))
+      .map((u) => u.slice(dir.length + 1)),
+  ),
+}));
+
+import {
+  cleanupOrphanPhotos,
+  deleteAllSightingPhotos,
+  deleteReviewPhoto,
+  keepReviewPhotos,
+  listReviewPhotos,
+  reviewPhotoKey,
+} from '../pendingPhotos';
+import { keepThenRemove } from '../reviewPhotos';
+
+const path = (key: string) => `${PHOTOS_DIR}/${key}.jpg`;
+const DAY_S = 24 * 60 * 60;
+
+beforeEach(() => {
+  files.clear();
+  mtimes.clear();
+  failCopyTo.match = null;
+});
+
+describe('reviewPhotoKey', () => {
+  it('keeps review-<id> for the cover and adds the role for the rest', () => {
+    expect(reviewPhotoKey(7)).toBe('review-7');
+    expect(reviewPhotoKey(7, 'first')).toBe('review-7-first');
+    expect(reviewPhotoKey(7, 'face')).toBe('review-7-face');
+    expect(reviewPhotoKey(7, 'body')).toBe('review-7-body');
+  });
+});
+
+describe('keepReviewPhotos and listReviewPhotos', () => {
+  it('copies every photo, leaves the originals, and lists cover, first, face, body', async () => {
+    files.set(path('q-first'), 'F');
+    files.set(path('q-face'), 'C');
+    files.set(path('q-body'), 'B');
+    await keepReviewPhotos(7, [
+      { role: 'body', uri: path('q-body') },
+      { uri: path('q-face') },
+      { role: 'first', uri: path('q-first') },
+      { role: 'face', uri: path('q-face') },
+    ]);
+    expect(files.get(path('q-first'))).toBe('F');
+    expect(files.get(path('q-face'))).toBe('C');
+    expect(await listReviewPhotos(7)).toEqual([
+      { uri: path('review-7') },
+      { role: 'first', uri: path('review-7-first') },
+      { role: 'face', uri: path('review-7-face') },
+      { role: 'body', uri: path('review-7-body') },
+    ]);
+    expect(files.get(path('review-7-face'))).toBe('C');
+  });
+
+  it('lists only the photos that exist', async () => {
+    files.set(path('review-7-first'), 'F');
+    expect(await listReviewPhotos(7)).toEqual([
+      { role: 'first', uri: path('review-7-first') },
+    ]);
+    expect(await listReviewPhotos(8)).toEqual([]);
+  });
+
+  it('falls back to the base64 when the source file has gone', async () => {
+    await keepReviewPhotos(7, [{ role: 'first', uri: path('gone'), base64: 'AAAA' }]);
+    expect(files.get(path('review-7-first'))).toBe('AAAA');
+  });
+
+  it('a failed copy leaves that photo absent and never throws', async () => {
+    files.set(path('q-first'), 'F');
+    files.set(path('q-body'), 'B');
+    failCopyTo.match = 'review-7-first';
+    await expect(
+      keepReviewPhotos(7, [
+        { role: 'first', uri: path('q-first') },
+        { role: 'body', uri: path('q-body') },
+      ]),
+    ).resolves.toBeUndefined();
+    expect((await listReviewPhotos(7)).map((p) => p.role)).toEqual(['body']);
+  });
+
+  it('refuses an id that is not a real sighting id', async () => {
+    files.set(path('q'), 'F');
+    await keepReviewPhotos(0, [{ uri: path('q') }]);
+    expect([...files.keys()]).toEqual([path('q')]);
+    expect(await listReviewPhotos(Number.NaN)).toEqual([]);
+  });
+});
+
+describe('deleteReviewPhoto', () => {
+  it('removes all four photos of that sighting and nothing else', async () => {
+    for (const k of ['review-7', 'review-7-first', 'review-7-face', 'review-7-body', 'review-70', 'review-8-face']) {
+      files.set(path(k), 'x');
+    }
+    await deleteReviewPhoto(7);
+    expect([...files.keys()].sort()).toEqual([path('review-70'), path('review-8-face')]);
+  });
+});
+
+describe('keepThenRemove (finishing a queued spot)', () => {
+  it('keeps the copies and removes the queued item, so the spot cannot come back', async () => {
+    files.set(path('q-first'), 'F');
+    files.set(path('q-face'), 'C');
+    const removed: string[] = [];
+    await keepThenRemove(
+      7,
+      {
+        localId: 'q',
+        photoUri: path('q-first'),
+        extraPhotos: [{ role: 'face', photoUri: path('q-face') }],
+      } as never,
+      async (id) => {
+        removed.push(id);
+      },
+    );
+    expect(removed).toEqual(['q']);
+    expect((await listReviewPhotos(7)).map((p) => p.role)).toEqual([undefined, 'first', 'face']);
+    // The cover of a spot with a face photo is the face photo.
+    expect(files.get(path('review-7'))).toBe('C');
+  });
+
+  it('still removes the item when a copy fails', async () => {
+    files.set(path('q-first'), 'F');
+    failCopyTo.match = 'review-7';
+    const removed: string[] = [];
+    await keepThenRemove(
+      7,
+      { localId: 'q', photoUri: path('q-first') } as never,
+      async (id) => {
+        removed.push(id);
+      },
+    );
+    expect(removed).toEqual(['q']);
+    expect(await listReviewPhotos(7)).toEqual([]);
+  });
+});
+
+describe('the sweep and "Delete my data" cover the new names', () => {
+  it('keeps a review photo younger than seven days, deletes one older', async () => {
+    const now = Date.now() / 1000;
+    for (const k of ['review-7', 'review-7-first', 'review-7-face', 'review-7-body']) {
+      files.set(path(k), 'x');
+      mtimes.set(path(k), now - 6 * DAY_S);
+    }
+    await cleanupOrphanPhotos([]);
+    expect(files.size).toBe(4);
+    for (const k of files.keys()) mtimes.set(k, now - 8 * DAY_S);
+    await cleanupOrphanPhotos([]);
+    expect(files.size).toBe(0);
+  });
+
+  it('"Delete my data" removes them whatever their age', async () => {
+    for (const k of ['review-7-first', 'review-7-face', 'review-7-body']) {
+      files.set(path(k), 'x');
+    }
+    await deleteAllSightingPhotos();
+    expect(files.size).toBe(0);
+  });
+});

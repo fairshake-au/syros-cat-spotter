@@ -427,16 +427,19 @@ function isInsidePhotosDir(ref: string): boolean {
 }
 
 /**
- * Delete the review photo kept for an online submission. The target is derived
- * from the sighting's own id — never taken from a route, which anyone can
- * craft — so resolving a review can only ever delete that review's photo.
+ * Delete every review photo kept for a sighting: the cover and the first,
+ * face and body photos. The targets are derived from the sighting's own id —
+ * never taken from a route, which anyone can craft — so resolving a review can
+ * only ever delete that review's photos.
  */
 export async function deleteReviewPhoto(sightingId: number): Promise<void> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return;
-  const key = reviewPhotoKey(sightingId);
-  await deletePendingPhoto(
-    supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`,
-  );
+  for (const role of REVIEW_PHOTO_ORDER) {
+    const key = reviewPhotoKey(sightingId, role);
+    await deletePendingPhoto(
+      supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`,
+    );
+  }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -445,9 +448,77 @@ const ORPHAN_GRACE_MS = DAY_MS;
 /** How long a review photo (`review-<sightingId>`) is kept if never resolved. */
 const REVIEW_PHOTO_KEEP_MS = 7 * DAY_MS;
 
-/** Photos kept for the review screen of an online submission (spec §3.4). */
-export function reviewPhotoKey(sightingId: number): string {
-  return `review-${sightingId}`;
+export type ReviewPhotoRole = 'first' | 'face' | 'body';
+
+/** The order a spot's photos are listed in: the cover, then first, face, body. */
+const REVIEW_PHOTO_ORDER: (ReviewPhotoRole | undefined)[] = [
+  undefined,
+  'first',
+  'face',
+  'body',
+];
+
+/**
+ * Photos kept for the result screens (spec §3.4, SYC-870). The cover is
+ * `review-<id>`; the others add their role (`review-<id>-face`). All start
+ * with `review-`, so the seven-day sweep and "Delete my data" cover them.
+ */
+export function reviewPhotoKey(sightingId: number, role?: ReviewPhotoRole): string {
+  return role ? `review-${sightingId}-${role}` : `review-${sightingId}`;
+}
+
+/**
+ * Copy a spot's photos under their review keys. A copy, never a move: the
+ * queued item's own files stay until the queue removes them. A photo that
+ * can't be copied is simply absent; this never throws.
+ */
+export async function keepReviewPhotos(
+  sightingId: number,
+  photos: { role?: ReviewPhotoRole; uri: string; base64?: string }[],
+): Promise<void> {
+  if (!Number.isInteger(sightingId) || sightingId <= 0) return;
+  for (const photo of photos) {
+    try {
+      let uri: string | undefined = photo.uri;
+      let base64 = photo.base64;
+      if (isStoredPhotoRef(photo.uri)) {
+        const read = await readPendingPhoto(photo.uri);
+        if (read.status !== 'ok') continue;
+        uri = undefined;
+        base64 = read.base64;
+      }
+      await savePendingPhoto(reviewPhotoKey(sightingId, photo.role), uri, base64);
+    } catch {
+      // that photo is absent; the rest are still kept
+    }
+  }
+}
+
+/**
+ * The review photos that exist for a sighting, cover first, then first, face,
+ * body. Read by key from the sighting's own id, never from a route.
+ */
+export async function listReviewPhotos(
+  sightingId: number,
+): Promise<{ role?: ReviewPhotoRole; uri: string }[]> {
+  if (!Number.isInteger(sightingId) || sightingId <= 0) return [];
+  const found: { role?: ReviewPhotoRole; uri: string }[] = [];
+  for (const role of REVIEW_PHOTO_ORDER) {
+    const key = reviewPhotoKey(sightingId, role);
+    const uri = supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`;
+    let exists = false;
+    try {
+      if (supportsPhotoFiles) {
+        exists = (await FileSystem.getInfoAsync(uri)).exists;
+      } else {
+        exists = !!(await photoStore()?.getPhoto(key));
+      }
+    } catch {
+      exists = false;
+    }
+    if (exists) found.push(role ? { role, uri } : { uri });
+  }
+  return found;
 }
 
 function isReviewPhoto(name: string): boolean {

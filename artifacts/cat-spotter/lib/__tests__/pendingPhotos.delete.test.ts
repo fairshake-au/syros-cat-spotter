@@ -77,9 +77,13 @@ describe('the review screen', () => {
 });
 
 describe('deleteReviewPhoto', () => {
-  it('deletes exactly the review photo for that sighting', async () => {
+  it('deletes exactly the review photos for that sighting (cover, first, face, body)', async () => {
     await deleteReviewPhoto(42);
-    expect(deleted).toEqual([`${PHOTOS_DIR}/review-42.jpg`]);
+    expect(deleted).toEqual(
+      ['review-42', 'review-42-first', 'review-42-face', 'review-42-body'].map(
+        (key) => `${PHOTOS_DIR}/${key}.jpg`,
+      ),
+    );
   });
 
   it('does nothing for an id that is not a real sighting id', async () => {
