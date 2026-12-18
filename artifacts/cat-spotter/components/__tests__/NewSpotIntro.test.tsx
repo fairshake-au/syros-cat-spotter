@@ -10,8 +10,8 @@
  * location, and the way back to the camera is a visible "Retake photo" button.
  */
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@expo/vector-icons', () => ({
   Feather: () => null,
@@ -20,6 +20,20 @@ vi.mock('@expo/vector-icons', () => ({
 vi.mock('expo-image', () => ({
   Image: () => null,
 }));
+vi.mock('@/components/SightingPhoto', () => ({ SightingPhoto: () => null }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
+vi.mock('react-native', async () => {
+  const rn = await vi.importActual<Record<string, unknown>>('react-native-web');
+  return {
+    ...rn,
+    Modal: ({ visible, children }: { visible?: boolean; children?: React.ReactNode }) =>
+      visible ? <div data-testid="mock-modal">{children}</div> : null,
+  };
+});
 
 vi.mock('@/context/LanguageContext', () => ({ useLanguage: () => ({ t: (k: string) => k }) }));
 
@@ -30,17 +44,20 @@ vi.mock('@/hooks/useColors', () => ({
     primary: '#c50',
     border: '#ddd',
     card: '#fff',
+    muted: '#eee',
   }),
 }));
 
 import { NewSpotIntro } from '../NewSpotIntro';
+
+afterEach(cleanup);
 import { TRANSLATIONS, type Language } from '@/lib/i18n';
 
 function renderIntro(
   overrides: Partial<React.ComponentProps<typeof NewSpotIntro>> = {},
 ) {
   const props = {
-    photoUri: 'blob:photo-1',
+    photos: [{ key: 'first', label: 'Your photo', uri: 'blob:photo-1' }],
     title: 'Nice shot! 📸',
     hint: TRANSLATIONS.en.spotLocationHint,
     retakeLabel: TRANSLATIONS.en.retakePhoto,
@@ -95,6 +112,31 @@ describe('NewSpotIntro', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);
     expect(props.onRetake).not.toHaveBeenCalled();
+  });
+});
+
+describe('NewSpotIntro, opening the photo', () => {
+  it('opens the photo full screen from a tap on it', () => {
+    const { getByLabelText, getByTestId, queryByTestId } = renderIntro();
+    expect(queryByTestId('sighting-photo-viewer')).toBeNull();
+    fireEvent.click(getByLabelText('Your photo, photoOpenFullScreen'));
+    expect(getByTestId('sighting-photo-viewer')).toBeTruthy();
+  });
+
+  it('steps through the photos taken so far', () => {
+    const { getByLabelText, getByTestId } = renderIntro({
+      photos: [
+        { key: 'first', label: 'Your photo', uri: 'blob:photo-1' },
+        { key: 'face', label: 'Face photo', uri: 'blob:photo-2' },
+      ],
+    });
+    fireEvent.click(getByLabelText('Your photo, photoOpenFullScreen'));
+    expect(getByTestId('photo-viewer-count').textContent).toBe('photoViewerCount');
+  });
+
+  it('shows no empty frame when there is no photo', () => {
+    const { queryByLabelText } = renderIntro({ photos: [] });
+    expect(queryByLabelText('Your photo, photoOpenFullScreen')).toBeNull();
   });
 });
 

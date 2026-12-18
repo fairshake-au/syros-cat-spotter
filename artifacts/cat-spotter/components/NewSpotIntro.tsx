@@ -1,14 +1,14 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
-import { useLanguage } from '@/context/LanguageContext';
+import { OpenablePhoto } from '@/components/OpenablePhoto';
+import type { ViewerPhoto } from '@/components/PhotoViewer';
 import { fonts, fontSizes, radii, spacing } from '@/constants/theme';
 
 interface NewSpotIntroProps {
-  /** The photo just taken or chosen. */
-  photoUri: string;
+  /** The photos taken so far, the first one first. It is the one shown; a tap opens all of them. */
+  photos: ViewerPhoto[];
   title: string;
   /** What this screen asks for: where the cat was seen. */
   hint: string;
@@ -28,7 +28,7 @@ interface NewSpotIntroProps {
  * second photo when it replaced the first.
  */
 export function NewSpotIntro({
-  photoUri,
+  photos,
   title,
   hint,
   retakeLabel,
@@ -36,15 +36,9 @@ export function NewSpotIntro({
   disabled = false,
 }: NewSpotIntroProps) {
   const colors = useColors();
-  const { t } = useLanguage();
   return (
     <View style={styles.row}>
-      <Image
-        source={{ uri: photoUri }}
-        accessibilityLabel={t('dupYourPhotoAlt')}
-        style={[styles.thumb, { borderColor: colors.border }]}
-        contentFit="cover"
-      />
+      <OpenablePhoto photos={photos} style={styles.thumb} testID="new-spot-photo" />
       <View style={styles.text}>
         <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
         <Text style={[styles.hint, { color: colors.mutedForeground }]}>{hint}</Text>
@@ -76,7 +70,7 @@ export function NewSpotIntro({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing[3], alignItems: 'center' },
-  thumb: { width: 88, height: 88, borderRadius: radii.lg, borderWidth: 1 },
+  thumb: { width: 88, height: 88, borderRadius: radii.lg },
   text: { flex: 1, gap: spacing[1] },
   title: { fontSize: fontSizes.md, fontFamily: fonts.displayBold },
   hint: { fontSize: fontSizes.xs, fontFamily: fonts.body, lineHeight: fontSizes.xs * 1.45 },

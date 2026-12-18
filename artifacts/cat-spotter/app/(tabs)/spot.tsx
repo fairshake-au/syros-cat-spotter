@@ -78,6 +78,7 @@ import {
 } from '@/lib/pendingPhotos';
 import { buildReviewParams } from '@/lib/reviewParams';
 import { onlineSpotPhotos } from '@/lib/reviewPhotos';
+import { spotViewerPhotos } from '@/lib/spotViewerPhotos';
 import { CaptureControls } from '@/components/CaptureControls';
 import { SpotHintBanner } from '@/components/SpotHintBanner';
 import { useSpotHint } from '@/hooks/useSpotHint';
@@ -1795,7 +1796,17 @@ export default function SpotScreen() {
           // ── Details state: captured photo, location confirm, submit ──
           <>
             <NewSpotIntro
-              photoUri={photo.uri}
+              photos={spotViewerPhotos(
+                [
+                  { role: 'first', uri: photo.uri, base64: photo.base64 },
+                  ...photosInUse(extras, matchWaitSettings.extraPhotosOn).map((e) => ({
+                    role: e.role,
+                    uri: e.photo.uri,
+                    base64: e.photo.base64,
+                  })),
+                ],
+                t,
+              )}
               title={t('niceShot')}
               hint={t('spotLocationHint')}
               retakeLabel={t('retakePhoto')}
