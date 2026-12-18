@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/purropolis/Button';
+import { LocationProblemNotice } from '@/components/LocationProblemNotice';
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
 import { registerModalOpen } from '@/lib/modalVisibility';
@@ -120,19 +121,7 @@ export function PlaceCheckSheet({
             >
               {working ? t('locating') : t('claimUseHere')}
             </Button>
-            {problem && (
-              <View style={[styles.notice, { backgroundColor: colors.card }]} role="status" accessibilityLiveRegion="polite" testID="place-check-notice">
-                <Text style={[styles.noticeText, { color: colors.cardForeground }]}>
-                  {t(problem === 'notFound' ? 'mapLocNotFound' : Platform.OS === 'web' ? 'mapLocOffWeb' : 'locOffNative')}
-                </Text>
-                {problem === 'off' && Platform.OS !== 'web' && (
-                  // Nothing better to offer if the phone can't open them: the pin can still be moved.
-                  <Button variant="secondary" size="sm" onPress={() => Linking.openSettings().catch(() => {})}>
-                    {t('openSettings')}
-                  </Button>
-                )}
-              </View>
-            )}
+            {problem && <LocationProblemNotice problem={problem} testID="place-check-notice" />}
             <Button
               variant="ghost"
               size="lg"
@@ -167,6 +156,4 @@ const styles = StyleSheet.create({
   body: { gap: spacing[3], paddingTop: spacing[2] },
   title: { fontFamily: fonts.bodyBold, fontSize: 20, lineHeight: 26 },
   text: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: 22 },
-  notice: { gap: spacing[2], padding: spacing[3], borderRadius: 12, alignItems: 'flex-start' },
-  noticeText: { fontSize: fontSizes.sm, fontFamily: fonts.body, lineHeight: 20 },
 });

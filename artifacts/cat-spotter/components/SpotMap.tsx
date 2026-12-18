@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationPicker, type LocationPickerProps } from '@/components/LocationPicker';
 import { Button } from '@/components/purropolis/Button';
+import { LocationProblemNotice } from '@/components/LocationProblemNotice';
 import { useColors } from '@/hooks/useColors';
 import type { UseHereAnswer } from '@/hooks/useUseHere';
 import { useLanguage } from '@/context/LanguageContext';
 import { registerModalOpen } from '@/lib/modalVisibility';
 import { SHEET_MAX_WIDTH } from '@/lib/appColumn';
-import { fonts, fontSizes, spacing } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 
 export interface SpotMapProps extends Pick<LocationPickerProps, 'latitude' | 'longitude' | 'onChange' | 'pinColor' | 'style'> {
   /** Looks up where the phone is now and moves the pin there (the screen does
@@ -126,17 +127,7 @@ export function SpotMap({
     const showOff = problem === 'off' && (inFullScreen || !offHelpShown);
     if (problem !== 'notFound' && !showOff) return null;
     return (
-      <View style={[styles.notice, { backgroundColor: colors.card }]} role="status" accessibilityLiveRegion="polite" testID="spot-map-notice">
-        <Text style={[styles.noticeText, { color: colors.cardForeground }]}>
-          {t(problem === 'notFound' ? 'mapLocNotFound' : Platform.OS === 'web' ? 'mapLocOffWeb' : 'locOffNative')}
-        </Text>
-        {showOff && Platform.OS !== 'web' && (
-          // Nothing better to offer if the phone can't open them: the map works.
-          <Button variant="secondary" size="sm" onPress={() => Linking.openSettings().catch(() => {})}>
-            {t('openSettings')}
-          </Button>
-        )}
-      </View>
+      <LocationProblemNotice problem={problem === 'notFound' ? 'notFound' : 'off'} testID="spot-map-notice" style={styles.noticeGap} />
     );
   };
 
@@ -249,8 +240,7 @@ const styles = StyleSheet.create({
     bottom: ABOVE_CREDIT,
     alignItems: 'flex-start',
   },
-  notice: { gap: spacing[2], padding: spacing[3], borderRadius: 12, marginTop: spacing[2], alignItems: 'flex-start' },
-  noticeText: { fontSize: fontSizes.sm, fontFamily: fonts.body, lineHeight: 20 },
+  noticeGap: { marginTop: spacing[2] },
   fullUseHere: { alignSelf: 'flex-start' },
   full: { flex: 1 },
   fullPicker: { flex: 1, borderRadius: 0 },
