@@ -50,7 +50,7 @@ function setup(over: Partial<Props> = {}) {
   // By default the ask hands back only a remembered position.
   const askAndLocate = vi.fn<(report?: (o: Outcome) => void) => Promise<unknown>>(asking({ kind: 'remembered' }));
   const recheck = vi.fn().mockResolvedValue(undefined);
-  const base: Props = { photo: photoA, sending: false, pinMoves: 0, permission: 'granted', askAndLocate, recheck, onFound };
+  const base: Props = { photo: photoA, sending: false, pinMoves: 0, dropped: 0, permission: 'granted', askAndLocate, recheck, onFound };
   const hook = renderHook((p: Props) => useUseHere(p), { initialProps: { ...base, ...over } });
   return { ...hook, onFound, askAndLocate, recheck, base };
 }

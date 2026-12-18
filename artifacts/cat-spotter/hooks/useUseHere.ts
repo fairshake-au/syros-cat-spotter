@@ -18,7 +18,7 @@ interface Input {
   /** Counts the spotter's own moves of the pin (never this lookup's). */
   pinMoves: number;
   /** Counts lookups the screen dropped (the spotter closed the question that started one). */
-  dropped?: number;
+  dropped: number;
   permission: LocationPermission;
   /** The provider's ask; `report` hears how it ended (context/LocationContext.tsx). */
   askAndLocate: (report?: (outcome: AskOutcome) => void) => Promise<unknown>;
@@ -41,7 +41,7 @@ interface Input {
  * to the photo it was asked for: if the photo was replaced or discarded, or the
  * spot is being sent, nothing changes (the answer is `ok`, so no message shows).
  */
-export function useUseHere({ photo, sending, pinMoves, dropped = 0, permission, askAndLocate, recheck, onFound }: Input) {
+export function useUseHere({ photo, sending, pinMoves, dropped, permission, askAndLocate, recheck, onFound }: Input) {
   const latest = useRef({ photo, sending, pinMoves, dropped, permission, askAndLocate, recheck, onFound });
   latest.current = { photo, sending, pinMoves, dropped, permission, askAndLocate, recheck, onFound };
 
