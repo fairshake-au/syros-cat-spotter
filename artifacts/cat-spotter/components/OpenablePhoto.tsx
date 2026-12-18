@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
-import { photoSource } from '@/lib/urls';
-import { PhotoViewer, type ViewerPhoto } from '@/components/PhotoViewer';
-import { SightingPhoto } from '@/components/SightingPhoto';
+import { PhotoViewer, ViewerImage, type ViewerPhoto } from '@/components/PhotoViewer';
 import { radii } from '@/constants/theme';
 
 /**
@@ -52,21 +49,12 @@ export function OpenablePhoto({
         onPress={() => setOpen(true)}
         style={[styles.frame, { borderColor: colors.border, backgroundColor: colors.muted }, style]}
       >
-        {photo.url !== undefined ? (
-          <Image
-            source={photoSource(photo.url)}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            onLoad={() => setLoaded(true)}
-          />
-        ) : (
-          <SightingPhoto
-            uri={photo.uri}
-            base64={photo.base64}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
-        )}
+        <ViewerImage
+          photo={photo}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          onLoad={() => setLoaded(true)}
+        />
         <View pointerEvents="none" style={[styles.mark, { right: markInset, bottom: markInset }]}>
           <Feather name="maximize-2" size={14} color="#fff" />
         </View>

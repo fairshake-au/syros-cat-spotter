@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Image } from 'expo-image';
+import { Image, type ImageProps } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '@/context/LanguageContext';
 import { registerModalOpen } from '@/lib/modalVisibility';
@@ -24,6 +24,43 @@ export interface ViewerPhoto {
   url?: string;
   uri?: string;
   base64?: string;
+}
+
+/**
+ * A photo drawn the way the full-screen view and the thumbnail both need it:
+ * a server photo (`url`) as an Image, one still on the phone through SightingPhoto.
+ */
+export function ViewerImage({
+  photo,
+  style,
+  contentFit,
+  accessibilityLabel,
+  onLoad,
+}: {
+  photo: ViewerPhoto;
+  style: ImageProps['style'];
+  contentFit: 'contain' | 'cover';
+  accessibilityLabel?: string;
+  /** Only a server photo reports loading. */
+  onLoad?: () => void;
+}) {
+  return photo.url !== undefined ? (
+    <Image
+      source={photoSource(photo.url)}
+      accessibilityLabel={accessibilityLabel}
+      style={style}
+      contentFit={contentFit}
+      onLoad={onLoad}
+    />
+  ) : (
+    <SightingPhoto
+      uri={photo.uri}
+      base64={photo.base64}
+      accessibilityLabel={accessibilityLabel}
+      style={style}
+      contentFit={contentFit}
+    />
+  );
 }
 
 /**
@@ -56,13 +93,30 @@ export function PhotoViewer({
 }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const [index, setIndex] = useState(Math.min(Math.max(initialIndex, 0), Math.max(photos.length - 1, 0)));
+  const [index, setIndex] = useState(initialIndex);
   // Keep the Home Screen nudge from floating over this (SYC-134).
   useEffect(() => registerModalOpen(), []);
-  const at = Math.min(index, photos.length - 1);
+  const at = Math.min(Math.max(index, 0), photos.length - 1);
   const photo = photos[at];
   if (!photo) return null;
   const many = photos.length > 1;
+  const pagerButton = (step: -1 | 1) => {
+    const off = step === -1 ? at === 0 : at === photos.length - 1;
+    return (
+      <Pressable
+        key={step}
+        accessibilityRole="button"
+        accessibilityLabel={t(step === -1 ? 'photoViewerPrevious' : 'photoViewerNext')}
+        accessibilityState={{ disabled: off }}
+        disabled={off}
+        onPress={() => setIndex(at + step)}
+        hitSlop={8}
+        style={[styles.pagerButton, off && styles.pagerOff]}
+      >
+        <Text style={styles.pagerText}>{step === -1 ? '\u2039' : '\u203A'}</Text>
+      </Pressable>
+    );
+  };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       {/* The gesture root lives inside the Modal: Android won't pass touches to one outside it. */}
@@ -81,46 +135,21 @@ export function PhotoViewer({
             onPress={onClose}
           />
           <ZoomablePhoto resetKey={photo.key} onTap={onClose}>
-            {photo.url !== undefined ? (
-              <Image key={photo.key} source={photoSource(photo.url)} accessibilityLabel={photo.label} style={styles.photo} contentFit="contain" />
-            ) : (
-              <SightingPhoto
-                key={photo.key}
-                uri={photo.uri}
-                base64={photo.base64}
-                accessibilityLabel={photo.label}
-                style={styles.photo}
-                contentFit="contain"
-              />
-            )}
+            <ViewerImage
+              key={photo.key}
+              photo={photo}
+              accessibilityLabel={photo.label}
+              style={styles.photo}
+              contentFit="contain"
+            />
           </ZoomablePhoto>
           {many ? (
             <View style={styles.pager}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('photoViewerPrevious')}
-                accessibilityState={{ disabled: at === 0 }}
-                disabled={at === 0}
-                onPress={() => setIndex(at - 1)}
-                hitSlop={8}
-                style={[styles.pagerButton, at === 0 && styles.pagerOff]}
-              >
-                <Text style={styles.pagerText}>{'\u2039'}</Text>
-              </Pressable>
+              {pagerButton(-1)}
               <Text testID="photo-viewer-count" accessibilityLiveRegion="polite" style={styles.count}>
                 {t('photoViewerCount').replace('{n}', String(at + 1)).replace('{total}', String(photos.length))}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('photoViewerNext')}
-                accessibilityState={{ disabled: at === photos.length - 1 }}
-                disabled={at === photos.length - 1}
-                onPress={() => setIndex(at + 1)}
-                hitSlop={8}
-                style={[styles.pagerButton, at === photos.length - 1 && styles.pagerOff]}
-              >
-                <Text style={styles.pagerText}>{'\u203A'}</Text>
-              </Pressable>
+              {pagerButton(1)}
             </View>
           ) : null}
           <View style={styles.footer}>
