@@ -14,6 +14,10 @@ vi.mock('@expo/vector-icons', () => ({
   ),
   Ionicons: ({ name }: { name: string }) => <i data-icon={name} aria-hidden="true" />,
 }));
+// The full-screen photo view's zoom (SYC-870): pinch can't run in jsdom, and a photo on the phone isn't shown here.
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
+vi.mock('@/components/SightingPhoto', () => ({ SightingPhoto: () => null }));
 vi.mock('expo-image', () => ({
   Image: ({ source, testID, onLoad }: { source?: { uri?: string }; testID?: string; onLoad?: () => void }) => (
     <img data-testid={testID ?? 'image'} data-uri={source?.uri ?? ''} onLoad={onLoad} />

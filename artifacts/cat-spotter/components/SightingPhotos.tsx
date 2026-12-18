@@ -137,8 +137,7 @@ export function SightingPhotos({
       {open !== null &&
       ((open.url === photoUrl && photoHidden !== true) || visible.some((e) => e.photoUrl === open.url)) ? (
         <PhotoViewer
-          url={open.url}
-          label={open.label}
+          photos={[{ key: open.url, label: open.label, url: open.url }]}
           date={when}
           byline={byline}
           onClose={() => setOpen(null)}

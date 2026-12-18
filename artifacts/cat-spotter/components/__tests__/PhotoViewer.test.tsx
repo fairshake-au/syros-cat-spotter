@@ -31,6 +31,10 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+// Pinch and drag can't run in jsdom (PhotoViewerZoom.test.tsx tests the zoom buttons).
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
+vi.mock('@/components/SightingPhoto', () => ({ SightingPhoto: () => null }));
 // An image "loads" when the test fires `load` on it, as expo-image's onLoad.
 vi.mock('expo-image', () => ({
   Image: ({
@@ -170,14 +174,14 @@ describe('the full-screen photo (spec §3.2, D8)', () => {
 
 describe('"Report an issue with this photo" (spec §3.2)', () => {
   it('is beneath the photo only when there is somewhere for it to go (PR 6.2\'s sheet)', () => {
-    const quiet = render(<PhotoViewer url={COVER} label="x" date={WHEN} byline="by Maria" onClose={() => {}} />);
+    const quiet = render(<PhotoViewer photos={[{ key: COVER, label: "x", url: COVER }]} date={WHEN} byline="by Maria" onClose={() => {}} />);
     expect(quiet.queryByTestId('photo-viewer-report')).toBeNull();
     quiet.unmount();
 
     const onReport = vi.fn();
     const onClose = vi.fn();
     const { getByTestId } = render(
-      <PhotoViewer url={COVER} label="x" date={WHEN} byline="by Maria" onClose={onClose} onReport={onReport} />,
+      <PhotoViewer photos={[{ key: COVER, label: "x", url: COVER }]} date={WHEN} byline="by Maria" onClose={onClose} onReport={onReport} />,
     );
     const link = getByTestId('photo-viewer-report');
     expect(link.textContent).toBe('reportIssuePhotoLink');

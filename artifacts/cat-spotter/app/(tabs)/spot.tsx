@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -76,6 +76,8 @@ import {
   savePendingPhoto,
 } from '@/lib/pendingPhotos';
 import { buildReviewParams } from '@/lib/reviewParams';
+import { keepSentPhotos, onlineSpotPhotos } from '@/lib/reviewPhotos';
+import { spotViewerPhotos } from '@/lib/spotViewerPhotos';
 import { CaptureControls } from '@/components/CaptureControls';
 import { SpotHintBanner } from '@/components/SpotHintBanner';
 import { useSpotHint } from '@/hooks/useSpotHint';
@@ -288,6 +290,13 @@ export default function SpotScreen() {
   // Bumped when a submit ends, so a card still being chosen never appears late.
   const waitTokenRef = React.useRef(0);
   const { settings: matchWaitSettings, noteSent } = useAppSettings();
+  const introPhotos = useMemo(
+    () =>
+      photo
+        ? spotViewerPhotos(onlineSpotPhotos(photo, photosInUse(extras, matchWaitSettings.extraPhotosOn)), t)
+        : [],
+    [photo, extras, matchWaitSettings.extraPhotosOn, t],
+  );
   // SYC-415 review: with the switch off the boxes are hidden, so no extra
   // photo is kept at all (nothing hidden can be sent, or come back later).
   React.useEffect(() => {
@@ -1275,6 +1284,16 @@ export default function SpotScreen() {
               return kept.ok ? kept.ref : undefined;
             };
             const photoRef = keptInList ? undefined : await saveReviewPhoto();
+            // SYC-870: the first, face and body photos are kept too, for the
+            // result screens. Failures leave a photo absent, nothing more.
+            await keepSentPhotos({
+              sightingId: result.sightingId,
+              isCatPhoto: result.isCatPhoto,
+              keptInList,
+              photo,
+              inUse,
+              coverUri: cover.uri,
+            });
             dispatchHint({ kind: 'sent' });
             clearPhoto();
             router.push({
@@ -1788,7 +1807,7 @@ export default function SpotScreen() {
           // ── Details state: captured photo, location confirm, submit ──
           <>
             <NewSpotIntro
-              photoUri={photo.uri}
+              photos={introPhotos}
               title={t('niceShot')}
               hint={t('spotLocationHint')}
               retakeLabel={t('retakePhoto')}

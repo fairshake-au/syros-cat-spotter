@@ -42,6 +42,9 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ back: vi.fn(), replace: m.replace, push: m.push, canGoBack: () => true, setParams: vi.fn() }),
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+// The full-screen photo view (SYC-870) needs these two, which don't load in vitest.
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() } }));
 vi.mock('react-native-svg', () => {
@@ -103,7 +106,10 @@ vi.mock('@/components/photoTips/PhotoTips', () => ({ PhotoTips: () => null }));
 vi.mock('@/components/report/NeedsHelpLink', () => ({ NeedsHelpLink: () => null }));
 vi.mock('@/components/FeedNudge', () => ({ FeedNudge: () => null }));
 vi.mock('@/components/SightingQuestions', () => ({ SightingQuestions: () => null }));
-vi.mock('@/lib/pendingPhotos', () => ({ deleteReviewPhoto: vi.fn(async () => {}) }));
+vi.mock('@/lib/pendingPhotos', () => ({
+  deleteReviewPhoto: vi.fn(async () => {}),
+  listReviewPhotos: vi.fn(async (id: number) => [{ role: 'first', uri: `review-${id}` }]),
+}));
 vi.mock('@/lib/recentPhotos', () => ({ linkRecentPhotoToCat: vi.fn(async () => {}) }));
 vi.mock('@/lib/reportHandoff', () => ({ reviewReportHandoff: vi.fn(() => ({})) }));
 
@@ -247,6 +253,15 @@ describe('"Is this {name}?" shows whatever the matcher said (decision D2)', () =
     expect(screen.getByLabelText(say('hintNo')).textContent).toBe(en.hintNo);
   });
 
+  it('shows no "Your photo" caption when there is no photo to show', async () => {
+    const { listReviewPhotos } = await import('@/lib/pendingPhotos');
+    vi.mocked(listReviewPhotos).mockResolvedValueOnce([]);
+    renderReview({ candidates: WITHOUT_AGATHA });
+    await waitFor(() => expect(screen.queryByTestId('sighting-photo')).toBeNull());
+    expect(html()).not.toContain(en.yourPhoto);
+    expect(screen.getByLabelText("Agatha’s photo")).toBeTruthy();
+  });
+
   it.each(['in_care', 'deceased'] as const)('is never asked about a cat that is %s', (lifeStatus) => {
     m.details = { 7: { cat: publicCat(7, 'Agatha', 0.15, lifeStatus) } };
     renderReview({ candidates: WITHOUT_AGATHA });
@@ -284,10 +299,8 @@ describe('after "No", every screen is exactly what it would have been with no hi
   it('the matches list keeps the matcher\'s order, with the hinted cat last and unmarked', () => {
     renderReview({ candidates: WITH_AGATHA });
     fireEvent.click(screen.getByTestId('hint-no'));
-    const names = Array.from(document.querySelectorAll('button'))
-      .filter((b) => b.textContent === en.thatsTheOne)
-      .map((b) => b.parentElement!.textContent!);
-    expect(names.map((n) => n.split(/\d+%/)[0])).toEqual(['Krispy', 'Inky', 'Agatha']);
+    const names = Array.from(document.querySelectorAll('[data-testid="match-name"]')).map((n) => n.textContent);
+    expect(names).toEqual(['Krispy', 'Inky', 'Agatha']);
   });
 
   it('the naming subtitle is the ordinary one', () => {

@@ -28,6 +28,9 @@ vi.mock('expo-router', () => ({
   useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), canGoBack: () => true }),
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+// The full-screen photo view (SYC-870) needs these two, which don't load in vitest.
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() } }));
 vi.mock('react-native-svg', () => {
@@ -59,7 +62,10 @@ vi.mock('@/components/photoTips/PhotoTips', () => ({ PhotoTips: () => null }));
 vi.mock('@/components/report/NeedsHelpLink', () => ({ NeedsHelpLink: () => null }));
 vi.mock('@/components/FeedNudge', () => ({ FeedNudge: () => null }));
 vi.mock('@/components/SightingQuestions', () => ({ SightingQuestions: () => null }));
-vi.mock('@/lib/pendingPhotos', () => ({ deleteReviewPhoto: vi.fn(async () => {}) }));
+vi.mock('@/lib/pendingPhotos', () => ({
+  deleteReviewPhoto: vi.fn(async () => {}),
+  listReviewPhotos: vi.fn(async (id: number) => [{ role: 'first', uri: `review-${id}` }]),
+}));
 vi.mock('@/lib/recentPhotos', () => ({ linkRecentPhotoToCat: vi.fn(async () => {}) }));
 vi.mock('@/lib/reportHandoff', () => ({ reviewReportHandoff: vi.fn(() => ({})) }));
 
@@ -142,7 +148,8 @@ describe('the review screen\'s suggestions are identical whatever the filter', (
     const { container } = renderReview();
     const list = suggestions(container);
     expect(list).toHaveLength(3);
-    expect(list.map((s) => s.match(/^(Krispy|Inky|Smoke)/)?.[1])).toEqual(['Krispy', 'Inky', 'Smoke']);
+    const names = Array.from(container.querySelectorAll('[data-testid="match-name"]')).map((n) => n.textContent);
+    expect(names).toEqual(['Krispy', 'Inky', 'Smoke']);
   });
 
   it.each(PICKS.map((p) => [p.join(' + ') || 'nothing', p] as const))('after picking %s in Find the cat and coming back', (_name, chips) => {

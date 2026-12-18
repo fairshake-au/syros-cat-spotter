@@ -184,6 +184,11 @@ const en: Dict = {
   // tile for a hidden photo, and the two report links (they show once PR
   // 6.2's reason sheet exists).
   photoViewerSpottedBy: 'Spotted by {name}',
+  // SYC-870: stepping through a spot's photos in the full-screen view. Zoom
+  // reuses mapZoomIn and mapZoomOut.
+  photoViewerPrevious: 'Previous photo',
+  photoViewerNext: 'Next photo',
+  photoViewerCount: 'Photo {n} of {total}',
   photoHiddenTile: 'Photo hidden while Syros Cats take a look.',
   // SYC-462: a photo removed for good on a privacy request.
   photoRemovedTile: 'Photo removed.',
@@ -400,6 +405,9 @@ const en: Dict = {
   mapZoomIn: 'Zoom in',
   mapZoomOut: 'Zoom out',
   mapFullScreen: 'Show the map full screen',
+  photoOpenFullScreen: 'Show the photo full screen',
+  matchZoomHint: 'Tap a photo to zoom in.',
+  yourPhotoNextTo: 'Your photo, next to {name}',
   mapResetNorth: 'Turn the map back to north',
   // SYC-705: the website map when MapLibre can't draw or can't download.
   mapNoWebgl: 'The map can’t show in this browser.',
@@ -1227,6 +1235,10 @@ const el: Dict = {
   extraPhotoClose: 'Κλείσιμο',
   // SYC-44 PR 6.1
   photoViewerSpottedBy: 'Εντοπίστηκε από {name}',
+  // SYC-870
+  photoViewerPrevious: 'Προηγούμενη φωτογραφία',
+  photoViewerNext: 'Επόμενη φωτογραφία',
+  photoViewerCount: 'Φωτογραφία {n} από {total}',
   photoHiddenTile: 'Η φωτογραφία είναι κρυμμένη όσο οι Syros Cats την εξετάζουν.',
   // SYC-462: needs native review (SYC-4; Johnny's second pack, SYC-346, if after the 22 Oct freeze).
   photoRemovedTile: 'Η φωτογραφία αφαιρέθηκε.',
@@ -1440,6 +1452,9 @@ const el: Dict = {
   mapZoomIn: 'Μεγέθυνση',
   mapZoomOut: 'Σμίκρυνση',
   mapFullScreen: 'Χάρτης σε πλήρη οθόνη',
+  photoOpenFullScreen: 'Η φωτογραφία σε πλήρη οθόνη',
+  matchZoomHint: 'Πάτα μια φωτογραφία για μεγέθυνση.',
+  yourPhotoNextTo: 'Η φωτογραφία σας, δίπλα στην πρόταση {name}',
   mapResetNorth: 'Γύρνα τον χάρτη ξανά προς τον βορρά',
   mapNoWebgl: 'Ο χάρτης δεν μπορεί να εμφανιστεί σε αυτόν τον browser.',
   mapLoadFailed: 'Ο χάρτης δεν φόρτωσε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.',
@@ -2229,6 +2244,10 @@ const fr: Dict = {
   extraPhotoClose: 'Fermer',
   // SYC-44 PR 6.1
   photoViewerSpottedBy: 'Repéré par {name}',
+  // SYC-870
+  photoViewerPrevious: 'Photo précédente',
+  photoViewerNext: 'Photo suivante',
+  photoViewerCount: 'Photo {n} sur {total}',
   photoHiddenTile: 'Photo masquée le temps que Syros Cats l’examinent.',
   // SYC-462: needs native review (SYC-4; Johnny's second pack, SYC-346, if after the 22 Oct freeze).
   photoRemovedTile: 'Photo retirée.',
@@ -2442,6 +2461,9 @@ const fr: Dict = {
   mapZoomIn: 'Zoomer',
   mapZoomOut: 'Dézoomer',
   mapFullScreen: 'Afficher la carte en plein écran',
+  photoOpenFullScreen: 'Afficher la photo en plein écran',
+  matchZoomHint: 'Appuie sur une photo pour zoomer.',
+  yourPhotoNextTo: 'Ta photo, à côté de {name}',
   mapResetNorth: 'Remets la carte face au nord',
   mapNoWebgl: 'La carte ne peut pas s’afficher dans ce navigateur.',
   mapLoadFailed: 'La carte n’a pas pu se charger. Vérifie ta connexion et réessaie.',

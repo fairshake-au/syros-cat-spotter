@@ -33,6 +33,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useOffline } from "@/context/OfflineContext";
 import { useDevice } from "@/context/DeviceContext";
 import { SightingPhoto } from "@/components/SightingPhoto";
+import { OpenablePhoto } from "@/components/OpenablePhoto";
+import { MatchSuggestions, MAX_SUGGESTIONS } from "@/components/MatchSuggestions";
 import { CatPicker } from "@/components/CatPicker";
 import { PhotoTips } from "@/components/photoTips/PhotoTips";
 import { useCatsWithCache } from "@/hooks/useCatsWithCache";
@@ -63,6 +65,9 @@ import {
 import { reviewReportHandoff } from "@/lib/reportHandoff";
 import { reportPhoneWait, startPhoneWait } from "@/lib/phoneWait";
 import { deleteReviewPhoto } from "@/lib/pendingPhotos";
+import { keepThenRemove } from "@/lib/reviewPhotos";
+import { useDeleteReviewPhotosOnLeave } from "@/hooks/useDeleteReviewPhotosOnLeave";
+import { useSpotPhotos } from "@/hooks/useSpotPhotos";
 import { goToSpotTab } from "@/lib/goToSpotTab";
 import { markLeftUnfinished } from "@/lib/leftUnfinished";
 import { useBannerAreaReserve } from "@/lib/bannerArea";
@@ -76,9 +81,7 @@ import { coverOf, hintOf } from "@/lib/offlineQueue";
 import { canSpotFromPage } from "@/lib/spotHint";
 import {
   Button,
-  Badge,
   Tag,
-  Card,
   IconButton,
   Input,
 } from "@/components/purropolis";
@@ -98,12 +101,6 @@ const CELEBRATION_DELAY_MS = 1000;
 
 function catCode(id: number): string {
   return `SYR-${String(id).padStart(4, "0")}`;
-}
-
-function confidenceTone(confidence: number): "success" | "warning" | "neutral" {
-  if (confidence >= 0.75) return "success";
-  if (confidence >= 0.4) return "warning";
-  return "neutral";
 }
 
 /** SYC-503: the part of a review a "Check again" can change. */
@@ -207,10 +204,25 @@ export default function ReviewScreen() {
   // SYC-415: the queued spot's cover photo (the face photo when there is one,
   // spec §5.1). Its uri and base64 always come from the same photo.
   const cover = queuedItem ? coverOf(queuedItem) : null;
+  // SYC-870: this spot's photos, cover first: the queued item's own, else the
+  // copies kept for the result screens. None stored means no photo frames.
+  const spotPhotos = useSpotPhotos(sightingId, queuedItem, data?.photoRef, t);
+  const coverPhoto = spotPhotos[0];
+  // Whether the screen is still showing this sighting, for a copy that
+  // finishes after the spotter has already left (SYC-870).
+  const shownSighting = useRef<number | undefined>(sightingId);
+  useEffect(() => {
+    shownSighting.current = sightingId;
+    return () => {
+      shownSighting.current = undefined;
+    };
+  }, [sightingId]);
 
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResolveResult | null>(null);
+  // The spot's photos stay until the spotter leaves a result (SYC-870).
+  useDeleteReviewPhotosOnLeave(sightingId, !!result);
   // SYC-706: the badges this spot earned play right after "well done" and
   // before the questions. `claimMoment` keeps the app-wide queue from
   // playing the same moment a second time.
@@ -344,13 +356,23 @@ export default function ReviewScreen() {
   const finishAndInvalidate = async (res: ResolveResult) => {
     if (res.momentId != null) claimMoment(res.momentId);
     setResult(res);
-    // A resolved review's photo has done its job: a queued item's goes with
-    // the item; an online submission's review-<id> photo is deleted now
-    // (the sweep would otherwise keep it for seven days).
-    if (data.localId) await remove(data.localId);
-    // Deleted by the sighting's own id, never by the route's photoRef: the
-    // route can be crafted, and it must not choose what gets deleted.
-    if (data.photoRef) deleteReviewPhoto(data.sightingId).catch(() => {});
+    // Before the copying below, which can take a while.
+    queryClient.invalidateQueries();
+    // The spot's photos are kept for the result screens until the spotter
+    // leaves (useDeleteReviewPhotosOnLeave). A queued item's are copied first,
+    // then the item is removed, so a finished spot can't come back; a failed
+    // copy never stops the finish. An online spot's were saved when it was sent.
+    if (data.localId) {
+      if (queuedItem) {
+        await keepThenRemove(
+          data.sightingId,
+          queuedItem,
+          remove,
+          () => shownSighting.current === data.sightingId,
+        );
+      }
+      else await remove(data.localId);
+    }
     // SYC-166 Decision C2: picking this photo again offers "Open that
     // sighting", which goes to this cat's page. Never throws.
     void linkRecentPhotoToCat(
@@ -359,7 +381,6 @@ export default function ReviewScreen() {
       res.cat.id,
       Date.now(),
     );
-    queryClient.invalidateQueries();
   };
 
   // Sending any choice needs signal (spec §4.5). It is always attempted (the
@@ -534,18 +555,19 @@ export default function ReviewScreen() {
     if (retaking.current) return;
     retaking.current = true;
     if (data.localId) await remove(data.localId).catch(() => {});
-    if (data.photoRef) deleteReviewPhoto(data.sightingId).catch(() => {});
+    // A spot sent at once has no queued item and its copies are under its own id.
+    if (!data.localId) deleteReviewPhoto(data.sightingId).catch(() => {});
     goToSpotTab(router);
   };
 
-  const yourPhoto = (
+  const yourPhoto = coverPhoto ? (
     <SightingPhoto
-      uri={cover ? cover.uri : data.photoRef}
-      base64={cover?.base64}
+      uri={coverPhoto.uri}
+      base64={coverPhoto.base64}
       style={[styles.pickerPhoto, { borderColor: colors.border }]}
       contentFit="cover"
     />
-  );
+  ) : null;
 
   // ----- SYC-186: a spot that can't be finished -----
   if (cantFinish) {
@@ -671,6 +693,16 @@ export default function ReviewScreen() {
             answers={answers}
             onChange={(patch) => setAnswers((prev) => ({ ...prev, ...patch }))}
             t={t}
+            yourPhoto={
+              spotPhotos.length > 0 ? (
+                <OpenablePhoto
+                  photos={spotPhotos}
+                  label={t("yourPhoto")}
+                  style={styles.resultPhoto}
+                  testID="result-photo"
+                />
+              ) : undefined
+            }
           />
           {/* SYC-59 PR 5.2 (which-cat-is-which.md §3.1 item 1, D8): the last,
               optional question, below the usual ones. */}
@@ -681,8 +713,8 @@ export default function ReviewScreen() {
               cats={cats}
               yourPhoto={
                 <SightingPhoto
-                  uri={cover ? cover.uri : data.photoRef}
-                  base64={cover?.base64}
+                  uri={coverPhoto?.uri}
+                  base64={coverPhoto?.base64}
                   style={styles.duplicateYourPhoto}
                   contentFit="cover"
                 />
@@ -832,17 +864,19 @@ export default function ReviewScreen() {
             {named("hintQuestion")}
           </Text>
           <View style={styles.compareRow}>
-            <View style={{ flex: 1, gap: 6 }}>
-              {/* One line each, so a long name can't push one photo below
-                  the other (seen with "Bartholomew Whiskerton" at 390px). */}
-              <Text
-                numberOfLines={1}
-                style={[styles.photoLabel, { color: colors.mutedForeground }]}
-              >
-                {t("yourPhoto")}
-              </Text>
-              {yourPhoto}
-            </View>
+            {yourPhoto ? (
+              <View style={{ flex: 1, gap: 6 }}>
+                {/* One line each, so a long name can't push one photo below
+                    the other (seen with "Bartholomew Whiskerton" at 390px). */}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.photoLabel, { color: colors.mutedForeground }]}
+                >
+                  {t("yourPhoto")}
+                </Text>
+                {yourPhoto}
+              </View>
+            ) : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Text
                 numberOfLines={1}
@@ -966,12 +1000,14 @@ export default function ReviewScreen() {
             {t("nameTakenIsThis").replace("{name}", nameTakenCat.name)}
           </Text>
           <View style={styles.compareRow}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[styles.photoLabel, { color: colors.mutedForeground }]}>
-                {t("yourPhoto")}
-              </Text>
-              {yourPhoto}
-            </View>
+            {yourPhoto ? (
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.photoLabel, { color: colors.mutedForeground }]}>
+                  {t("yourPhoto")}
+                </Text>
+                {yourPhoto}
+              </View>
+            ) : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Text
                 style={[styles.photoLabel, { color: colors.mutedForeground }]}
@@ -1052,11 +1088,12 @@ export default function ReviewScreen() {
           contentContainerStyle={[styles.couldntCheckBody, { paddingBottom: insets.bottom + 32 }]}
           testID="couldnt-check"
         >
-          <SightingPhoto
-            uri={cover ? cover.uri : data.photoRef}
-            base64={cover?.base64}
-            style={[styles.couldntCheckPhoto, { borderColor: colors.border }]}
-            contentFit="cover"
+          <OpenablePhoto
+            photos={spotPhotos}
+            label={t("yourPhoto")}
+            markInset={14}
+            style={styles.couldntCheckPhoto}
+            testID="couldnt-check-photo"
           />
           <Text style={[styles.couldntCheckTitle, { color: colors.foreground }]}>
             {t("couldntCheckTitle")}
@@ -1136,12 +1173,12 @@ export default function ReviewScreen() {
             <View style={styles.celebrateAvatar}>
               {/* The spotter names the cat they can see (SYC-503); the
                   emoji only when this phone has no copy of the photo. */}
-              {cover || data.photoRef ? (
-                <SightingPhoto
-                  uri={cover ? cover.uri : data.photoRef}
-                  base64={cover?.base64}
+              {spotPhotos.length > 0 ? (
+                <OpenablePhoto
+                  photos={spotPhotos}
+                  label={t("yourPhoto")}
+                  markInset={14}
                   style={styles.celebratePhoto}
-                  contentFit="cover"
                   testID="naming-photo"
                 />
               ) : (
@@ -1316,22 +1353,6 @@ export default function ReviewScreen() {
           paddingBottom: insets.bottom + 32,
         }}
       >
-        <View style={styles.photoRow}>
-          <View style={{ flex: 1, gap: 6 }}>
-            <Text
-              style={[styles.photoLabel, { color: colors.mutedForeground }]}
-            >
-              {t("yourPhoto")}
-            </Text>
-            <SightingPhoto
-              uri={cover ? cover.uri : data.photoRef}
-              base64={cover?.base64}
-              style={[styles.photo, { borderColor: colors.border }]}
-              contentFit="cover"
-            />
-          </View>
-        </View>
-
         {/* SYC-415 spec §6.4: an extra photo had gone from the phone, so the
             spot was sent with the others. */}
         {queuedItem?.extraNote === "extraMissing" && (
@@ -1349,78 +1370,18 @@ export default function ReviewScreen() {
           </Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
             {t("matchQuestion")}
+            {spotPhotos.length > 0 || data.candidates.slice(0, MAX_SUGGESTIONS).some((c) => c.photoUrl)
+              ? ` ${t("matchZoomHint")}`
+              : ""}
           </Text>
         </View>
 
-        {data.candidates.map((c, index) => {
-          const pct = Math.round(c.confidence * 100);
-          const tone = confidenceTone(c.confidence);
-          return (
-            <Card key={c.catId} padding={12} style={styles.candidate}>
-              <View style={styles.candidateRow}>
-                <Image
-                  source={photoSource(c.photoUrl)}
-                  accessibilityLabel={catDisplayName(c, t)}
-                  style={styles.candidatePhoto}
-                  contentFit="cover"
-                />
-                <View style={{ flex: 1, gap: 5 }}>
-                  <View style={styles.candidateNameRow}>
-                    <Text
-                      style={[
-                        styles.candidateName,
-                        { color: colors.foreground },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {catDisplayName(c, t)}
-                    </Text>
-                    {/* The catalog code is deliberately absent here: when you're
-                        picking between look-alikes the name and the match score
-                        are the decision, and SYR-#### is just noise. It still
-                        appears on the cat profile and on the celebrate screen. */}
-                  </View>
-                  {tone === "neutral" ? (
-                    <Tag tone="neutral">
-                      {pct}% {t("matchPill")}
-                    </Tag>
-                  ) : (
-                    <Badge tone={tone}>
-                      {pct}% {t("matchPill")}
-                    </Badge>
-                  )}
-                </View>
-              </View>
-              <Text
-                style={[styles.reasoning, { color: colors.mutedForeground }]}
-                numberOfLines={2}
-              >
-                {c.reasoning}
-              </Text>
-              <Button
-                variant={index === 0 ? "accent" : "secondary"}
-                size="md"
-                block
-                disabled={busy}
-                onPress={() => confirm(c.catId)}
-                // SYC-509: every card's button reads "That's the one", so the
-                // label says which cat and how close the match is.
-                accessibilityLabel={`${t("thatsTheOne")}: ${catDisplayName(c, t)}, ${pct}% ${t("matchPill")}`}
-              >
-                {busy ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={
-                      index === 0 ? colors.primaryForeground : colors.foreground
-                    }
-                  />
-                ) : (
-                  t("thatsTheOne")
-                )}
-              </Button>
-            </Card>
-          );
-        })}
+        <MatchSuggestions
+          yourPhotos={spotPhotos}
+          candidates={data.candidates}
+          busy={busy}
+          onPick={(catId) => confirm(catId)}
+        />
 
         {sendMessage ? (
           <Text style={[styles.sendMessage, { color: colors.foreground }]}>
@@ -1548,14 +1509,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     lineHeight: fontSizes.sm * lineHeights.normal,
   },
-  photoRow: { flexDirection: "row", gap: 12 },
   photoLabel: { fontSize: fontSizes["2xs"], fontFamily: fonts.bodySemiBold },
-  photo: {
-    width: "100%",
-    aspectRatio: 1.4,
-    borderRadius: radii.md,
-    borderWidth: 1,
-  },
   sectionTitle: { fontSize: fontSizes.md, fontFamily: fonts.bodyBold },
   findCatCard: {
     flexDirection: "row",
@@ -1600,16 +1554,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.displayBold,
     textAlign: "center",
   },
-  candidate: { gap: 10 },
-  candidateRow: { flexDirection: "row", gap: 13, alignItems: "center" },
-  candidatePhoto: { width: 66, height: 66, borderRadius: radii.sm },
-  candidateNameRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  candidateName: {
-    fontSize: fontSizes.md,
-    fontFamily: fonts.displayBold,
-    flexShrink: 1,
-  },
-  reasoning: { fontSize: fontSizes["2xs"], fontFamily: fonts.body },
+  // Your photo among the questions: as wide as the clipped-ear example above it.
+  resultPhoto: { width: "100%", aspectRatio: 2 },
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",

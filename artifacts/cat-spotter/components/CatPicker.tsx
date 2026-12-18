@@ -175,12 +175,14 @@ export function CatPicker({
         >
           {messageLine}
           <View style={styles.compareRow}>
-            <View style={styles.compareCol}>
-              <Text style={[styles.label, { color: colors.mutedForeground }]}>
-                {t('yourPhoto')}
-              </Text>
-              {yourPhoto}
-            </View>
+            {yourPhoto ? (
+              <View style={styles.compareCol}>
+                <Text style={[styles.label, { color: colors.mutedForeground }]}>
+                  {t('yourPhoto')}
+                </Text>
+                {yourPhoto}
+              </View>
+            ) : null}
             <View style={styles.compareCol}>
               <Text
                 style={[styles.label, { color: colors.mutedForeground }]}
@@ -337,12 +339,14 @@ export function CatPicker({
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.yourPhotoRow}>
-          <View style={styles.yourPhotoSmall}>{yourPhoto}</View>
-          <Text style={[styles.label, { color: colors.mutedForeground }]}>
-            {t('yourPhoto')}
-          </Text>
-        </View>
+        {yourPhoto ? (
+          <View style={styles.yourPhotoRow}>
+            <View style={styles.yourPhotoSmall}>{yourPhoto}</View>
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>
+              {t('yourPhoto')}
+            </Text>
+          </View>
+        ) : null}
 
         {messageLine}
 

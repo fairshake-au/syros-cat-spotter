@@ -28,6 +28,9 @@ interface SightingQuestionsProps {
   earTipState?: 'open' | 'answered' | 'checked';
   /** With "answered": the earlier answer, as words. */
   currentEarTipLabel?: string;
+  /** SYC-870: the spotter's own photo, openable. Under the clipped-ear example
+   * when that question is shown; otherwise above the questions. */
+  yourPhoto?: React.ReactNode;
 }
 
 /**
@@ -46,6 +49,7 @@ export function SightingQuestions({
   show = { foodAndWater: true, note: true },
   earTipState = 'open',
   currentEarTipLabel,
+  yourPhoto,
 }: SightingQuestionsProps) {
   const colors = useColors();
   const [earTipSkipped, setEarTipSkipped] = React.useState(false);
@@ -59,6 +63,7 @@ export function SightingQuestions({
 
   return (
     <View style={styles.wrap}>
+      {showEarTip ? null : yourPhoto}
       {askEarTip && earTipState === 'checked' ? (
         <View style={[styles.block, { borderColor: colors.border, backgroundColor: colors.card }]}>
           <Text style={[styles.hint, { color: colors.mutedForeground }]}>{t('earTipChecked')}</Text>
@@ -103,6 +108,7 @@ export function SightingQuestions({
               {t('earTipExampleCaption')}
             </Text>
           </View>
+          {yourPhoto}
 
           <View style={styles.choices}>
             <Chip
