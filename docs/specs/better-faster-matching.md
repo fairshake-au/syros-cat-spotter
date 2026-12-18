@@ -172,7 +172,7 @@ Built from real spots, in the way SYC-866's photo test was (`scripts/photoCheckE
 
 ## 6. Not in this change
 
-- **Sending the photo while the spotter places the pin**, to cut the upload out of the wait. It changes the send and the save-for-later flow, so it waits for the new log to show how much of the 9 s on the phone is upload. Filed as its own ticket.
+- **Sending the photo while the spotter places the pin**, to cut the upload out of the wait. It changes the send and the save-for-later flow, so it waits for the new log to show how much of the 9 s on the phone is upload. Filed as SYC-883.
 - **Changing the 500 m or 10-cat limits.** Settled in Part 2h.
 - **A different AI provider.** Only OpenAI models are available through Replit's proxy today (unchecked whether that has changed).
 
