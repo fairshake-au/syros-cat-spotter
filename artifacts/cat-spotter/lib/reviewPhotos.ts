@@ -53,3 +53,22 @@ export function onlineSpotPhotos(
     ...inUse.map((e) => ({ role: e.role, uri: e.photo.uri, base64: e.photo.base64 })),
   ];
 }
+
+/**
+ * The keep step of a spot sent at once: its first, face and body photos, for
+ * the result screens (the cover is saved separately). A spot kept in the
+ * review list holds its own photos, and a photo that is not a cat is never
+ * shown again, so neither is kept.
+ */
+export async function keepSentPhotos(args: {
+  sightingId: number;
+  isCatPhoto: boolean;
+  keptInList: boolean;
+  photo: { uri: string; base64: string };
+  inUse: { role: 'face' | 'body'; photo: { uri: string; base64: string } }[];
+  /** The uri of the photo saved as the cover. */
+  coverUri: string;
+}): Promise<void> {
+  if (args.keptInList || args.isCatPhoto === false) return;
+  await keepReviewPhotos(args.sightingId, onlineSpotPhotos(args.photo, args.inUse), args.coverUri);
+}

@@ -555,7 +555,8 @@ export default function ReviewScreen() {
     if (retaking.current) return;
     retaking.current = true;
     if (data.localId) await remove(data.localId).catch(() => {});
-    if (data.photoRef) deleteReviewPhoto(data.sightingId).catch(() => {});
+    // A spot sent at once has no queued item and its copies are under its own id.
+    if (!data.localId) deleteReviewPhoto(data.sightingId).catch(() => {});
     goToSpotTab(router);
   };
 

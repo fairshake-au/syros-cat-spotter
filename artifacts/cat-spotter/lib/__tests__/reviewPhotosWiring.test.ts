@@ -71,10 +71,13 @@ describe('the result screen', () => {
 });
 
 describe('sending a spot online', () => {
-  it('keeps the first, face and body photos beside the cover', () => {
+  it('keeps the first, face and body photos beside the cover, through keepSentPhotos', () => {
     const spot = read('app/(tabs)/spot.tsx');
-    expect(spot).toMatch(
-      /keepReviewPhotos\(\s*result\.sightingId,\s*onlineSpotPhotos\(\s*photo,\s*inUse\s*\),\s*cover\.uri/,
-    );
+    expect(spot).toMatch(/await keepSentPhotos\(\{[^}]*sightingId: result\.sightingId[^}]*coverUri: cover\.uri/s);
+    expect(spot).toMatch(/isCatPhoto: result\.isCatPhoto/);
+  });
+
+  it('on "Take another photo" deletes the review photos whenever there is no queued item', () => {
+    expect(read('app/review.tsx')).toMatch(/if \(!data\.localId\) deleteReviewPhoto\(data\.sightingId\)/);
   });
 });

@@ -71,13 +71,12 @@ import { useOfflineTiles } from '@/lib/offlineTiles';
 import { SightingPhoto } from '@/components/SightingPhoto';
 import {
   durablePhotos,
-  keepReviewPhotos,
   requestPersistentStorage,
   reviewPhotoKey,
   savePendingPhoto,
 } from '@/lib/pendingPhotos';
 import { buildReviewParams } from '@/lib/reviewParams';
-import { onlineSpotPhotos } from '@/lib/reviewPhotos';
+import { keepSentPhotos, onlineSpotPhotos } from '@/lib/reviewPhotos';
 import { spotViewerPhotos } from '@/lib/spotViewerPhotos';
 import { CaptureControls } from '@/components/CaptureControls';
 import { SpotHintBanner } from '@/components/SpotHintBanner';
@@ -1287,9 +1286,14 @@ export default function SpotScreen() {
             const photoRef = keptInList ? undefined : await saveReviewPhoto();
             // SYC-870: the first, face and body photos are kept too, for the
             // result screens. Failures leave a photo absent, nothing more.
-            if (!keptInList) {
-              await keepReviewPhotos(result.sightingId, onlineSpotPhotos(photo, inUse), cover.uri);
-            }
+            await keepSentPhotos({
+              sightingId: result.sightingId,
+              isCatPhoto: result.isCatPhoto,
+              keptInList,
+              photo,
+              inUse,
+              coverUri: cover.uri,
+            });
             dispatchHint({ kind: 'sent' });
             clearPhoto();
             router.push({
