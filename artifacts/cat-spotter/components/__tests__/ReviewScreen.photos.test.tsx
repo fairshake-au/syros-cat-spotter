@@ -175,6 +175,14 @@ describe('the match screen compares your photo with each suggestion', () => {
     expect(screen.getByTestId('photo-viewer-date').textContent).toBe('Gamma');
   });
 
+  it('says to tap a photo only when a photo is on screen', async () => {
+    m.listReviewPhotos.mockImplementation(async () => []);
+    open({ photoRef: undefined, candidates: THREE.map((c) => ({ ...c, photoUrl: '' })) as MatchCandidate[] });
+    await waitFor(() => expect(screen.getByText(en.lookalikesFound)).toBeTruthy());
+    await waitFor(() => expect(screen.queryAllByTestId('match-photo-yours')).toHaveLength(0));
+    expect(screen.queryByText(en.matchZoomHint, { exact: false })).toBeNull();
+  });
+
   it('shows no frame for your photo when none is stored, and the suggestions stay', async () => {
     m.listReviewPhotos.mockImplementation(async () => []);
     open({ photoRef: undefined });

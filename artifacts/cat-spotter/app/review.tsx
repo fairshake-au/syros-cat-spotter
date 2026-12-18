@@ -34,7 +34,7 @@ import { useOffline } from "@/context/OfflineContext";
 import { useDevice } from "@/context/DeviceContext";
 import { SightingPhoto } from "@/components/SightingPhoto";
 import { OpenablePhoto } from "@/components/OpenablePhoto";
-import { MatchSuggestions } from "@/components/MatchSuggestions";
+import { MatchSuggestions, MAX_SUGGESTIONS } from "@/components/MatchSuggestions";
 import { CatPicker } from "@/components/CatPicker";
 import { PhotoTips } from "@/components/photoTips/PhotoTips";
 import { useCatsWithCache } from "@/hooks/useCatsWithCache";
@@ -1369,7 +1369,10 @@ export default function ReviewScreen() {
             {t("lookalikesFound")}
           </Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-            {t("matchQuestion")} {t("matchZoomHint")}
+            {t("matchQuestion")}
+            {spotPhotos.length > 0 || data.candidates.slice(0, MAX_SUGGESTIONS).some((c) => c.photoUrl)
+              ? ` ${t("matchZoomHint")}`
+              : ""}
           </Text>
         </View>
 
