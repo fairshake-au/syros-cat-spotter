@@ -45,7 +45,11 @@ describe('the result screen', () => {
   );
 
   it('copies a queued spot\'s photos, then removes the item, when finishing', () => {
-    expect(finish).toMatch(/keepThenRemove\(\s*data\.sightingId,\s*queuedItem,\s*remove\s*\)/);
+    expect(finish).toMatch(/keepThenRemove\(\s*data\.sightingId,\s*queuedItem,\s*remove,\s*\(\) => shownSighting\.current === data\.sightingId,?\s*\)/);
+  });
+
+  it('deletes the copies itself if the screen has gone before they are written', () => {
+    expect(review).toMatch(/shownSighting = useRef/);
   });
 
   it('does not delete the review photos on finishing (they stay until it closes)', () => {

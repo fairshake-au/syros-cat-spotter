@@ -1,16 +1,21 @@
 import { coverOf, extrasOf, type PendingSighting } from './offlineQueue';
-import { keepReviewPhotos } from './pendingPhotos';
+import { deleteReviewPhoto, keepReviewPhotos } from './pendingPhotos';
 
 /**
  * SYC-870: finishing a queued spot. Copy its photos under the sighting's
  * review keys so the result screens can show them, THEN remove the queued
  * item, so a finished spot can never come back. If a copy fails the item is
  * still removed and that photo is simply absent.
+ *
+ * `stillShown` says whether the result screen is still up once the copies are
+ * written. If it has gone in the meantime nothing will ever delete them, so
+ * they are deleted here instead of waiting for the seven-day sweep.
  */
 export async function keepThenRemove(
   sightingId: number,
   item: PendingSighting,
   remove: (localId: string) => Promise<void>,
+  stillShown: () => boolean = () => true,
 ): Promise<void> {
   const cover = coverOf(item);
   await keepReviewPhotos(sightingId, [
@@ -23,6 +28,7 @@ export async function keepThenRemove(
     })),
   ]).catch(() => {});
   await remove(item.localId);
+  if (!stillShown()) await deleteReviewPhoto(sightingId).catch(() => {});
 }
 
 /**

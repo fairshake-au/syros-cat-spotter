@@ -196,6 +196,31 @@ describe('keepThenRemove (finishing a queued spot)', () => {
   });
 });
 
+describe('keepThenRemove when the screen has already gone', () => {
+  const item = (): never =>
+    ({
+      localId: 'q',
+      photoUri: path('q-first'),
+      extraPhotos: [{ role: 'face', photoUri: path('q-face') }],
+    }) as never;
+
+  it('deletes the copies it just wrote, so they do not wait for the seven-day sweep', async () => {
+    files.set(path('q-first'), 'F');
+    files.set(path('q-face'), 'C');
+    const removed: string[] = [];
+    await keepThenRemove(7, item(), async (id) => void removed.push(id), () => false);
+    expect(removed).toEqual(['q']);
+    expect([...files.keys()].filter((k) => k.includes('review-'))).toEqual([]);
+  });
+
+  it('keeps them while the screen is still there', async () => {
+    files.set(path('q-first'), 'F');
+    files.set(path('q-face'), 'C');
+    await keepThenRemove(7, item(), async () => {}, () => true);
+    expect((await listReviewPhotos(7)).length).toBe(2);
+  });
+});
+
 describe('the sweep and "Delete my data" cover the new names', () => {
   it('keeps a review photo younger than seven days, deletes one older', async () => {
     const now = Date.now() / 1000;
