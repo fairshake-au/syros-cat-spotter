@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -291,6 +291,13 @@ export default function SpotScreen() {
   // Bumped when a submit ends, so a card still being chosen never appears late.
   const waitTokenRef = React.useRef(0);
   const { settings: matchWaitSettings, noteSent } = useAppSettings();
+  const introPhotos = useMemo(
+    () =>
+      photo
+        ? spotViewerPhotos(onlineSpotPhotos(photo, photosInUse(extras, matchWaitSettings.extraPhotosOn)), t)
+        : [],
+    [photo, extras, matchWaitSettings.extraPhotosOn, t],
+  );
   // SYC-415 review: with the switch off the boxes are hidden, so no extra
   // photo is kept at all (nothing hidden can be sent, or come back later).
   React.useEffect(() => {
@@ -1796,17 +1803,7 @@ export default function SpotScreen() {
           // ── Details state: captured photo, location confirm, submit ──
           <>
             <NewSpotIntro
-              photos={spotViewerPhotos(
-                [
-                  { role: 'first', uri: photo.uri, base64: photo.base64 },
-                  ...photosInUse(extras, matchWaitSettings.extraPhotosOn).map((e) => ({
-                    role: e.role,
-                    uri: e.photo.uri,
-                    base64: e.photo.base64,
-                  })),
-                ],
-                t,
-              )}
+              photos={introPhotos}
               title={t('niceShot')}
               hint={t('spotLocationHint')}
               retakeLabel={t('retakePhoto')}
