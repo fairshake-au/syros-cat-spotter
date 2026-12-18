@@ -184,6 +184,11 @@ const en: Dict = {
   // tile for a hidden photo, and the two report links (they show once PR
   // 6.2's reason sheet exists).
   photoViewerSpottedBy: 'Spotted by {name}',
+  // SYC-870: stepping through a spot's photos in the full-screen view. Zoom
+  // reuses mapZoomIn and mapZoomOut.
+  photoViewerPrevious: 'Previous photo',
+  photoViewerNext: 'Next photo',
+  photoViewerCount: 'Photo {n} of {total}',
   photoHiddenTile: 'Photo hidden while Syros Cats take a look.',
   // SYC-462: a photo removed for good on a privacy request.
   photoRemovedTile: 'Photo removed.',
@@ -1227,6 +1232,10 @@ const el: Dict = {
   extraPhotoClose: 'Κλείσιμο',
   // SYC-44 PR 6.1
   photoViewerSpottedBy: 'Εντοπίστηκε από {name}',
+  // SYC-870
+  photoViewerPrevious: 'Προηγούμενη φωτογραφία',
+  photoViewerNext: 'Επόμενη φωτογραφία',
+  photoViewerCount: 'Φωτογραφία {n} από {total}',
   photoHiddenTile: 'Η φωτογραφία είναι κρυμμένη όσο οι Syros Cats την εξετάζουν.',
   // SYC-462: needs native review (SYC-4; Johnny's second pack, SYC-346, if after the 22 Oct freeze).
   photoRemovedTile: 'Η φωτογραφία αφαιρέθηκε.',
@@ -2229,6 +2238,10 @@ const fr: Dict = {
   extraPhotoClose: 'Fermer',
   // SYC-44 PR 6.1
   photoViewerSpottedBy: 'Repéré par {name}',
+  // SYC-870
+  photoViewerPrevious: 'Photo précédente',
+  photoViewerNext: 'Photo suivante',
+  photoViewerCount: 'Photo {n} sur {total}',
   photoHiddenTile: 'Photo masquée le temps que Syros Cats l’examinent.',
   // SYC-462: needs native review (SYC-4; Johnny's second pack, SYC-346, if after the 22 Oct freeze).
   photoRemovedTile: 'Photo retirée.',
