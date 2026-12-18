@@ -69,4 +69,25 @@ describe('useSpotPhotos', () => {
     rerender({ id: 8 });
     expect(result.current).toEqual([]);
   });
+
+  it('does not let an earlier empty read blank the photos when the queued item finishes', async () => {
+    // Read once before the queue had loaded the item: nothing stored.
+    const { result, rerender } = renderHook(({ q }) => useSpotPhotos(7, q, undefined, t), {
+      initialProps: { q: undefined as typeof item | undefined },
+    });
+    await waitFor(() => expect(listReviewPhotos).toHaveBeenCalledTimes(1));
+    rerender({ q: item });
+    listReviewPhotos.mockImplementation(() => new Promise(() => {}));
+    rerender({ q: undefined });
+    expect(result.current.map((p) => p.key)).toEqual(['face', 'first']);
+  });
+
+  it('does not show another sighting\'s queued photos after moving on', () => {
+    const { result, rerender } = renderHook(({ id, q }) => useSpotPhotos(id, q, undefined, t), {
+      initialProps: { id: 7, q: item as typeof item | undefined },
+    });
+    listReviewPhotos.mockImplementation(() => new Promise(() => {}));
+    rerender({ id: 8, q: undefined });
+    expect(result.current).toEqual([]);
+  });
 });

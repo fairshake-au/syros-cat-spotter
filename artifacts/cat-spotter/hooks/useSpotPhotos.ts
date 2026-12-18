@@ -21,11 +21,16 @@ export function useSpotPhotos(
   const hasItem = !!queuedItem;
   const fromItem = useMemo(() => (queuedItem ? queuedViewerPhotos(queuedItem, t) : []), [queuedItem, t]);
   // The last queued photos, shown for the moment between the item going and the copies being read.
-  const lastFromItem = useRef<ViewerPhoto[]>([]);
-  if (hasItem) lastFromItem.current = fromItem;
+  const lastFromItem = useRef<{ id: number | undefined; photos: ViewerPhoto[] }>({ id: undefined, photos: [] });
+  if (hasItem) lastFromItem.current = { id: sightingId, photos: fromItem };
 
   useEffect(() => {
-    if (hasItem || sightingId === undefined) return;
+    if (hasItem) {
+      // An earlier read may have found nothing; the item's photos win until a new read lands.
+      setKept(null);
+      return;
+    }
+    if (sightingId === undefined) return;
     let live = true;
     listReviewPhotos(sightingId)
       .then((list) => {
@@ -41,6 +46,8 @@ export function useSpotPhotos(
 
   if (hasItem) return fromItem;
   if (kept && kept.id === sightingId) return kept.photos;
-  if (lastFromItem.current.length > 0) return lastFromItem.current;
+  if (lastFromItem.current.id === sightingId && lastFromItem.current.photos.length > 0) {
+    return lastFromItem.current.photos;
+  }
   return photoRef ? [{ key: 'first', label: t('yourPhoto'), uri: photoRef }] : [];
 }
