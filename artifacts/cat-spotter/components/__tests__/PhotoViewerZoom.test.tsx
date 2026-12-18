@@ -36,14 +36,14 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('expo-image', () => ({
-  Image: ({ source, accessibilityLabel }: { source?: { uri?: string }; accessibilityLabel?: string }) => (
-    <img data-testid="viewer-image" data-uri={source?.uri ?? ''} aria-label={accessibilityLabel} />
+  Image: ({ source, accessibilityLabel, allowDownscaling }: { source?: { uri?: string }; accessibilityLabel?: string; allowDownscaling?: boolean }) => (
+    <img data-testid="viewer-image" data-uri={source?.uri ?? ''} aria-label={accessibilityLabel} data-downscaling={String(allowDownscaling)} />
   ),
 }));
 // A photo on the phone is read through SightingPhoto (a file uri, an idb: reference, or base64).
 vi.mock('@/components/SightingPhoto', () => ({
-  SightingPhoto: ({ uri, base64, accessibilityLabel }: { uri?: string; base64?: string; accessibilityLabel?: string }) => (
-    <img data-testid="stored-image" data-uri={uri ?? ''} data-base64={base64 ?? ''} aria-label={accessibilityLabel} />
+  SightingPhoto: ({ uri, base64, accessibilityLabel, allowDownscaling }: { uri?: string; base64?: string; accessibilityLabel?: string; allowDownscaling?: boolean }) => (
+    <img data-testid="stored-image" data-uri={uri ?? ''} data-base64={base64 ?? ''} aria-label={accessibilityLabel} data-downscaling={String(allowDownscaling)} />
   ),
 }));
 
@@ -96,6 +96,15 @@ describe('zoom buttons', () => {
     expect(document.activeElement).toBe(plus);
     fireEvent.click(plus);
     expect(zoomScale()).toBe(1.5);
+  });
+});
+
+describe('image quality', () => {
+  it('asks for the photo at full resolution, so zooming in shows detail', () => {
+    const { getByTestId, rerender } = render(<PhotoViewer photos={[three[0]]} onClose={() => {}} />);
+    expect(getByTestId('viewer-image').getAttribute('data-downscaling')).toBe('false');
+    rerender(<PhotoViewer photos={[three[1]]} onClose={() => {}} />);
+    expect(getByTestId('stored-image').getAttribute('data-downscaling')).toBe('false');
   });
 });
 

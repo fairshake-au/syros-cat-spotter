@@ -36,6 +36,7 @@ export function ViewerImage({
   contentFit,
   accessibilityLabel,
   onLoad,
+  allowDownscaling,
 }: {
   photo: ViewerPhoto;
   style: ImageProps['style'];
@@ -43,6 +44,8 @@ export function ViewerImage({
   accessibilityLabel?: string;
   /** Only a server photo reports loading. */
   onLoad?: () => void;
+  /** False for the full-screen view, so a zoomed photo keeps its detail. */
+  allowDownscaling?: boolean;
 }) {
   return photo.url !== undefined ? (
     <Image
@@ -51,6 +54,7 @@ export function ViewerImage({
       style={style}
       contentFit={contentFit}
       onLoad={onLoad}
+      allowDownscaling={allowDownscaling}
     />
   ) : (
     <SightingPhoto
@@ -59,6 +63,7 @@ export function ViewerImage({
       accessibilityLabel={accessibilityLabel}
       style={style}
       contentFit={contentFit}
+      allowDownscaling={allowDownscaling}
     />
   );
 }
@@ -141,6 +146,7 @@ export function PhotoViewer({
               accessibilityLabel={photo.label}
               style={styles.photo}
               contentFit="contain"
+              allowDownscaling={false}
             />
           </ZoomablePhoto>
           {many ? (
