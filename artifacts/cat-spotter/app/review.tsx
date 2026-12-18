@@ -862,17 +862,19 @@ export default function ReviewScreen() {
             {named("hintQuestion")}
           </Text>
           <View style={styles.compareRow}>
-            <View style={{ flex: 1, gap: 6 }}>
-              {/* One line each, so a long name can't push one photo below
-                  the other (seen with "Bartholomew Whiskerton" at 390px). */}
-              <Text
-                numberOfLines={1}
-                style={[styles.photoLabel, { color: colors.mutedForeground }]}
-              >
-                {t("yourPhoto")}
-              </Text>
-              {yourPhoto}
-            </View>
+            {yourPhoto ? (
+              <View style={{ flex: 1, gap: 6 }}>
+                {/* One line each, so a long name can't push one photo below
+                    the other (seen with "Bartholomew Whiskerton" at 390px). */}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.photoLabel, { color: colors.mutedForeground }]}
+                >
+                  {t("yourPhoto")}
+                </Text>
+                {yourPhoto}
+              </View>
+            ) : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Text
                 numberOfLines={1}
@@ -996,12 +998,14 @@ export default function ReviewScreen() {
             {t("nameTakenIsThis").replace("{name}", nameTakenCat.name)}
           </Text>
           <View style={styles.compareRow}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={[styles.photoLabel, { color: colors.mutedForeground }]}>
-                {t("yourPhoto")}
-              </Text>
-              {yourPhoto}
-            </View>
+            {yourPhoto ? (
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.photoLabel, { color: colors.mutedForeground }]}>
+                  {t("yourPhoto")}
+                </Text>
+                {yourPhoto}
+              </View>
+            ) : null}
             <View style={{ flex: 1, gap: 6 }}>
               <Text
                 style={[styles.photoLabel, { color: colors.mutedForeground }]}

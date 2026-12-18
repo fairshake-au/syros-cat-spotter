@@ -253,6 +253,15 @@ describe('"Is this {name}?" shows whatever the matcher said (decision D2)', () =
     expect(screen.getByLabelText(say('hintNo')).textContent).toBe(en.hintNo);
   });
 
+  it('shows no "Your photo" caption when there is no photo to show', async () => {
+    const { listReviewPhotos } = await import('@/lib/pendingPhotos');
+    vi.mocked(listReviewPhotos).mockResolvedValueOnce([]);
+    renderReview({ candidates: WITHOUT_AGATHA });
+    await waitFor(() => expect(screen.queryByTestId('sighting-photo')).toBeNull());
+    expect(html()).not.toContain(en.yourPhoto);
+    expect(screen.getByLabelText("Agatha’s photo")).toBeTruthy();
+  });
+
   it.each(['in_care', 'deceased'] as const)('is never asked about a cat that is %s', (lifeStatus) => {
     m.details = { 7: { cat: publicCat(7, 'Agatha', 0.15, lifeStatus) } };
     renderReview({ candidates: WITHOUT_AGATHA });
