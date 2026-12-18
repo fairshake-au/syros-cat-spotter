@@ -47,6 +47,10 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+// The full-screen photo view's zoom (SYC-870): pinch can't run in jsdom, and a photo on the phone isn't shown here.
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
+vi.mock('@/components/SightingPhoto', () => ({ SightingPhoto: () => null }));
 vi.mock('expo-image', () => ({
   // Every image "loads" at once, as one the phone already has: only a
   // loaded photo opens full size (SYC-44 PR 6.1).

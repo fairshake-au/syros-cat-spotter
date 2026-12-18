@@ -423,8 +423,7 @@ export default function CatDetailScreen() {
       )}
       {heroOpenUrl !== null && heroOpenUrl === cat.photoUrl && heroCanOpen && heroCaption && (
         <PhotoViewer
-          url={heroOpenUrl}
-          label={shownName}
+          photos={[{ key: heroOpenUrl, label: shownName, url: heroOpenUrl }]}
           date={formatPublicDate(heroCaption.day, language)}
           byline={heroCaption.byline}
           onClose={() => setHeroOpenUrl(null)}

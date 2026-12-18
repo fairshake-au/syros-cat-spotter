@@ -13,6 +13,10 @@ import type { Cat } from '@workspace/api-client-react';
 const r = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+// The full-screen photo view's zoom (SYC-870): pinch can't run in jsdom, and a photo on the phone isn't shown here.
+vi.mock('react-native-gesture-handler', async () => (await import('./helpers/zoomMocks')).gestureHandlerMock());
+vi.mock('react-native-reanimated', async () => (await import('./helpers/zoomMocks')).reanimatedZoomMock());
+vi.mock('@/components/SightingPhoto', () => ({ SightingPhoto: () => null }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('expo-linear-gradient', () => ({ LinearGradient: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
