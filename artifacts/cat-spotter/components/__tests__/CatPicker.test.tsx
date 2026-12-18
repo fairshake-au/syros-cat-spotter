@@ -166,12 +166,19 @@ describe('CatPicker', () => {
   });
 
   it('a tap opens the side-by-side check; choosing needs the second step', () => {
-    const { getByTestId, getByText, props } = renderPicker();
+    const { getByTestId, getByText, props } = renderPicker({ yourPhoto: <i data-testid="mine" /> });
     fireEvent.click(getByTestId('picker-cat-42'));
     expect(props.onPick).not.toHaveBeenCalled();
     expect(getByText('yourPhoto')).toBeTruthy();
     fireEvent.click(getByText('pickerConfirm'));
     expect(props.onPick).toHaveBeenCalledWith(42, 'nearby', false);
+  });
+
+  it('has no "Your photo" caption when there is no photo to show', () => {
+    const { getByTestId, queryByText } = renderPicker();
+    expect(queryByText('yourPhoto')).toBeNull();
+    fireEvent.click(getByTestId('picker-cat-42'));
+    expect(queryByText('yourPhoto')).toBeNull();
   });
 
   it('a pick made after typing in search says it came from search', () => {
