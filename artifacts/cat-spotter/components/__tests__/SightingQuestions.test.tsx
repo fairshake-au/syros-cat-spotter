@@ -47,7 +47,7 @@ function Harness({
   askEarTip?: boolean;
   onChange?: (a: SightingAnswers) => void;
   examplePhoto?: { uri: string } | null;
-} & Partial<Pick<React.ComponentProps<typeof SightingQuestions>, 'show' | 'earTipState' | 'currentEarTipLabel'>>) {
+} & Partial<Pick<React.ComponentProps<typeof SightingQuestions>, 'show' | 'earTipState' | 'currentEarTipLabel' | 'yourPhoto'>>) {
   const [answers, setAnswers] = useState<SightingAnswers>(NO_ANSWERS);
   return (
     <SightingQuestions
@@ -262,5 +262,43 @@ describe('Question copy in every language', () => {
     for (const key of keys) {
       expect(TRANSLATIONS[lang][key]?.trim(), `${lang}.${key}`).toBeTruthy();
     }
+  });
+});
+
+describe('SightingQuestions, your photo (SYC-870)', () => {
+  const photo = <span data-testid="your-photo">mine</span>;
+
+  it('shows your photo under the clipped-ear example, inside the ear question', () => {
+    const { getByTestId } = render(<Harness yourPhoto={photo} />);
+    const example = getByTestId('ear-tip-example');
+    const mine = getByTestId('your-photo');
+    // Under the example, and in the same block as the question.
+    expect(example.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(example.parentElement!.contains(mine)).toBe(true);
+  });
+
+  it('puts it above the questions when the ear question is not asked', () => {
+    const { getByTestId, getByText } = render(<Harness askEarTip={false} yourPhoto={photo} />);
+    const mine = getByTestId('your-photo');
+    const food = getByText(en.foodWaterQuestion);
+    expect(mine.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts it above the questions once the ear question is skipped', () => {
+    const { getByTestId, getByText, queryByTestId } = render(<Harness yourPhoto={photo} />);
+    expect(getByTestId('ear-tip-example').contains(getByTestId('your-photo'))).toBe(false);
+    fireEvent.click(getByText(en.skip));
+    expect(queryByTestId('ear-tip-example')).toBeNull();
+    expect(getByTestId('your-photo')).toBeTruthy();
+  });
+
+  it('shows it once, never twice', () => {
+    const { getAllByTestId } = render(<Harness yourPhoto={photo} />);
+    expect(getAllByTestId('your-photo')).toHaveLength(1);
+  });
+
+  it('shows nothing extra without a photo', () => {
+    const { queryByTestId } = render(<Harness />);
+    expect(queryByTestId('your-photo')).toBeNull();
   });
 });
