@@ -6,6 +6,7 @@ revision: Draft 1
 stage: reviewed
 date: 2026-12-18
 source: docs/specs/better-faster-matching.md
+page: https://claude.ai/artifact/2BppvHb1VoVbhwQfFHZ6kY
 summary: >
   When a spotter sends a photo, the app suggests which known cat it might be. Today that check takes
   about 24 seconds and often suggests a different cat with a similar coat, at 70 to 97%. This spec
@@ -81,9 +82,7 @@ Seven choices, all yours (your words on SYC-873, 18 Dec: "this is all for me to 
 
 ### D5. May the check think less and see smaller photos?
 
-The model thinks privately before it answers. Today it may think as long as it likes, and it is sent photos at 2048 pixels.
-
-- **(Recommended)** Yes, if the test shows it costs nothing. The test tries a lower thinking level and smaller photos (the 640-pixel versions the app already keeps, and 1024 pixels), and keeps the fastest that still passes D1.
+- **(Recommended)** Yes, if the test shows it costs nothing. The model thinks privately before it answers; today it may think as long as it likes, and is sent photos at 2048 pixels. The test tries a lower thinking level and smaller photos (the 640-pixel versions the app already keeps, and 1024 pixels), and keeps the fastest that still passes D1.
   - Good: Likely the biggest saving of time.
   - Risk: Thinking less may make the check worse in ways a small test misses.
   - Also changes: Nothing for the colour reader, which shares the model but has its own call.
@@ -95,8 +94,6 @@ The model thinks privately before it answers. Today it may think as long as it l
   - Good: The fastest check.
   - Risk: Ships a speed change the test may show makes matching worse.
   - Also changes: D1's accuracy bar no longer applies to this change.
-
-**Unchecked:** whether Replit's AI proxy accepts a thinking level and reports thinking time. Claude checks in Replit before the test; if it doesn't, D5 is only about photo size.
 
 ### D6. Should the check narrow the 10 nearby cats down before comparing?
 
@@ -115,9 +112,7 @@ The model thinks privately before it answers. Today it may think as long as it l
 
 ### D7. Should the phone start sending the photo before the spotter presses the button?
 
-About 9 of the 24 seconds pass on the phone's side: shrinking the photo on mobile data, the upload, and the reply.
-
-- **(Recommended)** Not in this change. It goes to its own ticket (SYC-883), decided once the new log (§3) shows how much of those 9 seconds is the upload.
+- **(Recommended)** Not in this change. About 9 of the 24 seconds pass on the phone's side (shrinking the photo on mobile data, the upload, the reply), but how much is the upload isn't known yet. It goes to its own ticket (SYC-883), decided once the new log (§3) shows how much of those 9 seconds is the upload.
   - Good: This change stays about the check itself, and the 9 seconds are measured before anything is built.
   - Risk: The phone's share of the wait stays until SYC-883 is built.
   - Also changes: Nothing else.
@@ -163,6 +158,7 @@ These change nothing a spotter sees and can't make matching worse, so they don't
 
 - Read the 10 cats' photos in one database query, not ten.
 - Record, for every check, how long the AI took, how much it thought, and which version of the check answered, in the server log and the team's match record (inside the record's existing list of suggestions where it fits).
+- **Unchecked:** whether Replit's AI proxy accepts a thinking level and reports thinking time. Claude checks in Replit before the test; if it doesn't, D5 is only about photo size.
 - Count, in the launch measures, checks where a suggestion was shown and the spotter turned it down (chose a new cat or picked another). Today the measures can't tell this apart, so a rise after release would go unseen.
 
 ## 4. How it works behind the screen
