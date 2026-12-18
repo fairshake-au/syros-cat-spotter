@@ -49,7 +49,7 @@ const FRESH_MAX_AGE_MS = 60 * 1000;
 // A clock a little ahead of ours counts as "now"; further ahead is unknown.
 const FUTURE_SLACK_MS = 60 * 1000;
 // The browser's PositionError code for "permission denied".
-const WEB_DENIED_CODE = 1;
+export const WEB_DENIED_CODE = 1;
 
 /**
  * A native position's own time, made safe: missing or more than a minute in

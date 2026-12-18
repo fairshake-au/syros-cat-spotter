@@ -10,7 +10,7 @@ import React, {
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import { nativeLocationIsOff, positionTime } from '@/lib/currentPosition';
+import { nativeLocationIsOff, positionTime, WEB_DENIED_CODE } from '@/lib/currentPosition';
 import { useDevice } from '@/context/DeviceContext';
 import {
   getLocationPermission,
@@ -67,8 +67,6 @@ const LocationContext = createContext<LocationContextValue | null>(null);
 const WEB_TIMEOUT_MS = 10000;
 const NATIVE_TIMEOUT_MS = 15000;
 const CACHED_FIX_MAX_AGE_MS = 5 * 60 * 1000;
-// The browser's PositionError code for "permission denied".
-const WEB_DENIED_CODE = 1;
 
 /** A position with its own time (null when the phone gave none). */
 interface Fix {
@@ -92,7 +90,11 @@ async function getWebPosition(): Promise<Fix> {
     navigator.geolocation.getCurrentPosition(
       // The web time is when the answer arrives: maximumAge 0 forces a new
       // reading, and browser timestamps aren't dependable across Safari versions.
-      (pos) => resolve({ ...toFix(pos), at: Date.now() }),
+      (pos) =>
+        resolve({
+          coords: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+          at: Date.now(),
+        }),
       (err) => reject(err),
       { enableHighAccuracy: true, maximumAge: 0, timeout: WEB_TIMEOUT_MS },
     );
@@ -289,15 +291,14 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           refused = (e as { code?: number } | null)?.code === WEB_DENIED_CODE;
         }
         // maximumAge 0: a browser's answer is always a new reading.
-        if (pos) outcome = { kind: 'fresh', coords: pos.coords, at: pos.at };
-        else if (refused) outcome = { kind: 'refused' };
         if (pos) {
+          outcome = { kind: 'fresh', coords: pos.coords, at: pos.at };
           await writeLocationChoice(AsyncStorage, 'shared');
           if (current()) {
             applyChoice('shared');
             applyCoords(pos);
           }
-        }
+        } else if (refused) outcome = { kind: 'refused' };
         const perm = await readPermission(choiceRef.current);
         // Older browsers can say "prompt" or nothing after a refusal, or after
         // a fix; a fix means it was granted whatever the query answers.
@@ -317,7 +318,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
             // Location services off, or Android's "turn on location" box refused.
             if (await nativeLocationIsOff(e)) outcome = { kind: 'refused' };
           }
-          pos = read ? { coords: read.coords, at: read.at } : null;
+          pos = read;
           if (read) outcome = read.fresh ? { kind: 'fresh', coords: read.coords, at: read.at } : { kind: 'remembered' };
           if (pos) {
             await writeLocationChoice(AsyncStorage, 'shared');
