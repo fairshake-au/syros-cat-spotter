@@ -1,3 +1,4 @@
+import { extrasOf, type PendingSighting } from './offlineQueue';
 import type { ViewerPhoto } from '@/components/PhotoViewer';
 
 const LABEL = { first: 'yourPhoto', face: 'extraPhotoFaceLabel', body: 'extraPhotoBodyLabel' } as const;
@@ -13,4 +14,23 @@ export function spotViewerPhotos(
   return photos
     .filter((p) => !!p.uri || !!p.base64)
     .map((p) => ({ key: p.role, label: t(LABEL[p.role]), uri: p.uri, base64: p.base64 }));
+}
+
+/**
+ * A queued spot's photos, cover first (the face photo when there is one, as
+ * `coverOf` says), then the first, then the body, each shown once.
+ */
+export function queuedViewerPhotos(item: PendingSighting, t: (key: string) => string): ViewerPhoto[] {
+  const extras = extrasOf(item);
+  const face = extras.find((e) => e.role === 'face');
+  const body = extras.find((e) => e.role === 'body');
+  const first = { role: 'first' as const, uri: item.photoUri, base64: item.photoBase64 };
+  return spotViewerPhotos(
+    [
+      ...(face ? [{ role: 'face' as const, uri: face.photoUri, base64: face.photoBase64 }] : []),
+      first,
+      ...(body ? [{ role: 'body' as const, uri: body.photoUri, base64: body.photoBase64 }] : []),
+    ],
+    t,
+  );
 }

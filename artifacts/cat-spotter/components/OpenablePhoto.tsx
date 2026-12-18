@@ -20,12 +20,18 @@ import { radii } from '@/constants/theme';
 export function OpenablePhoto({
   photos,
   index = 0,
+  label,
+  markInset = 6,
   style,
   testID,
 }: {
   photos: ViewerPhoto[];
   /** Which of `photos` this frame shows. */
   index?: number;
+  /** What a screen reader says, when the words on the screen name it better than the photo's own label. */
+  label?: string;
+  /** How far the expand mark sits in from the corner; a round photo wants more. */
+  markInset?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -41,7 +47,7 @@ export function OpenablePhoto({
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`${photo.label}, ${t('photoOpenFullScreen')}`}
+        accessibilityLabel={`${label ?? photo.label}, ${t('photoOpenFullScreen')}`}
         disabled={!canOpen}
         onPress={() => setOpen(true)}
         style={[styles.frame, { borderColor: colors.border, backgroundColor: colors.muted }, style]}
@@ -61,7 +67,7 @@ export function OpenablePhoto({
             contentFit="cover"
           />
         )}
-        <View pointerEvents="none" style={styles.mark}>
+        <View pointerEvents="none" style={[styles.mark, { right: markInset, bottom: markInset }]}>
           <Feather name="maximize-2" size={14} color="#fff" />
         </View>
       </Pressable>
@@ -74,8 +80,6 @@ const styles = StyleSheet.create({
   frame: { overflow: 'hidden', borderWidth: 1, borderRadius: radii.md },
   mark: {
     position: 'absolute',
-    right: 6,
-    bottom: 6,
     width: 28,
     height: 28,
     borderRadius: 14,

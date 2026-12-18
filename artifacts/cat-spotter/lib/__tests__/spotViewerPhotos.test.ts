@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spotViewerPhotos } from '../spotViewerPhotos';
+import { queuedViewerPhotos, spotViewerPhotos } from '../spotViewerPhotos';
 
 const t = (k: string) => k;
 
@@ -27,5 +27,27 @@ describe('spotViewerPhotos', () => {
 
   it('is empty with no photos', () => {
     expect(spotViewerPhotos([], t)).toEqual([]);
+  });
+});
+
+describe('queuedViewerPhotos', () => {
+  it('puts the cover first: the face photo when there is one, then the first, then the body', () => {
+    const item = {
+      photoUri: 'u1',
+      photoBase64: 'b1',
+      extraPhotos: [
+        { role: 'body', photoUri: 'u3' },
+        { role: 'face', photoUri: 'u2', photoBase64: 'b2' },
+      ],
+    } as never;
+    expect(queuedViewerPhotos(item, t).map((p) => [p.key, p.uri])).toEqual([
+      ['face', 'u2'],
+      ['first', 'u1'],
+      ['body', 'u3'],
+    ]);
+  });
+
+  it('is just the first photo with no extras, so no photo is listed twice', () => {
+    expect(queuedViewerPhotos({ photoUri: 'u1' } as never, t).map((p) => p.key)).toEqual(['first']);
   });
 });

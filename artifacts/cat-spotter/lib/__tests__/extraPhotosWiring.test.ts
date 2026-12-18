@@ -183,10 +183,11 @@ describe('the review screen (review.tsx)', () => {
   it('uses coverOf wherever a queued photo uri and base64 travel together', () => {
     expect(review).not.toMatch(/queuedItem\.photoUri/);
     expect(review).not.toMatch(/queuedItem\?\.photoBase64/);
-    // SYC-503 added two: the "couldn't check" screen and the naming screen's photo.
-    // SYC-59 PR 5.2 added one: the spotter's own photo above "Are these the same cat?".
-    expect(review.match(/\bcover\.uri\b/g)?.length).toBe(6);
-    expect(review.match(/\bcover\?\.base64\b/g)?.length).toBe(6);
+    // SYC-870: the screens that show the photo read useSpotPhotos (the queued
+    // item's own photos, cover first, or the kept copies); only the "needs help"
+    // handoff still reads the cover directly.
+    expect(review.match(/\bcover\.uri\b/g)?.length).toBe(1);
+    expect(review.match(/\bcover\?\.base64\b/g)?.length).toBe(1);
     expect(review).toMatch(/const cover = queuedItem \? coverOf\(queuedItem\) : null;/);
   });
 

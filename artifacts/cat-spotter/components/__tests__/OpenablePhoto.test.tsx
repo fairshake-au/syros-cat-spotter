@@ -86,6 +86,11 @@ describe('OpenablePhoto', () => {
     expect(getByRole('button').getAttribute('aria-label')).toBe('Your photo, Show the photo full screen');
   });
 
+  it('can be named by the words shown beside it', () => {
+    const { getByRole } = render(<OpenablePhoto photos={[face]} label="Your photo" />);
+    expect(getByRole('button').getAttribute('aria-label')).toBe('Your photo, Show the photo full screen');
+  });
+
   it('draws no empty frame when there is no photo', () => {
     expect(render(<OpenablePhoto photos={[]} />).container.innerHTML).toBe('');
     cleanup();
