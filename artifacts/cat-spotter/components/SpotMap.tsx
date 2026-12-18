@@ -5,12 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationPicker, type LocationPickerProps } from '@/components/LocationPicker';
 import { Button } from '@/components/purropolis/Button';
 import { useColors } from '@/hooks/useColors';
+import type { UseHereAnswer } from '@/hooks/useUseHere';
 import { useLanguage } from '@/context/LanguageContext';
 import { registerModalOpen } from '@/lib/modalVisibility';
 import { SHEET_MAX_WIDTH } from '@/lib/appColumn';
 import { fonts, fontSizes, spacing } from '@/constants/theme';
-
-export type UseHereAnswer = 'ok' | 'off' | 'notFound';
 
 export interface SpotMapProps extends Pick<LocationPickerProps, 'latitude' | 'longitude' | 'onChange' | 'pinColor' | 'style'> {
   /** Looks up where the phone is now and moves the pin there (the screen does
