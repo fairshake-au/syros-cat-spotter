@@ -148,7 +148,8 @@ describe('the review screen\'s suggestions are identical whatever the filter', (
     const { container } = renderReview();
     const list = suggestions(container);
     expect(list).toHaveLength(3);
-    expect(list.map((s) => s.match(/(Krispy|Inky|Smoke)/)?.[1])).toEqual(['Krispy', 'Inky', 'Smoke']);
+    const names = Array.from(container.querySelectorAll('[data-testid="match-name"]')).map((n) => n.textContent);
+    expect(names).toEqual(['Krispy', 'Inky', 'Smoke']);
   });
 
   it.each(PICKS.map((p) => [p.join(' + ') || 'nothing', p] as const))('after picking %s in Find the cat and coming back', (_name, chips) => {
