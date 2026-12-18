@@ -13,13 +13,55 @@ import React from 'react';
 export const shared: { value: any }[] = [];
 export const zoomScale = () => shared[0]?.value as number;
 
-function chain(): any {
-  const target = () => undefined;
-  return new Proxy(target, { get: () => (..._a: unknown[]) => chain(), apply: () => chain() });
+/** The shared values ZoomablePhoto makes, in order. */
+export const SV = { scale: 0, savedScale: 1, x: 2, y: 3, savedX: 4, savedY: 5, boxW: 6, boxH: 7 } as const;
+export const sv = (name: keyof typeof SV) => shared[SV[name]];
+
+/** A gesture the component built: its type, the callbacks it set and the settings it chained. */
+export interface FakeGesture {
+  type: 'pinch' | 'pan' | 'tap';
+  handlers: Record<string, (...a: any[]) => void>;
+  config: Record<string, unknown[]>;
+}
+export const gestures: FakeGesture[] = [];
+/** The tap counts of each Exclusive group, in the order given. */
+export const exclusives: number[][] = [];
+/** The latest one of a type (the component builds them again on each render); a tap by its tap count. */
+export function lastGesture(type: FakeGesture['type'], taps?: number): FakeGesture {
+  const found = [...gestures].reverse().find((g) => g.type === type && (taps === undefined || g.config.numberOfTaps?.[0] === taps));
+  if (!found) throw new Error(`no ${type} gesture`);
+  return found;
+}
+
+function gesture(type: FakeGesture['type']): any {
+  const g: FakeGesture = { type, handlers: {}, config: {} };
+  gestures.push(g);
+  const proxy: any = new Proxy(g, {
+    get: (t, k: string) =>
+      k in t
+        ? (t as any)[k]
+        : (...a: unknown[]) => {
+            if (k.startsWith('on')) t.handlers[k] = a[0] as any;
+            else t.config[k] = a;
+            return proxy;
+          },
+  });
+  return proxy;
 }
 
 export function gestureHandlerMock() {
-  const Gesture = new Proxy({}, { get: () => () => chain() });
+  const group = () => ({});
+  const exclusive = (...gs: { config: Record<string, unknown[]> }[]) => {
+    exclusives.push(gs.map((g) => g.config.numberOfTaps?.[0] as number));
+    return {};
+  };
+  const Gesture = {
+    Pinch: () => gesture('pinch'),
+    Pan: () => gesture('pan'),
+    Tap: () => gesture('tap'),
+    Simultaneous: group,
+    Exclusive: exclusive,
+  };
   return {
     __esModule: true,
     Gesture,

@@ -80,11 +80,12 @@ export function PhotoViewer({
             style={StyleSheet.absoluteFill}
             onPress={onClose}
           />
-          <ZoomablePhoto resetKey={photo.key}>
+          <ZoomablePhoto resetKey={photo.key} onTap={onClose}>
             {photo.url !== undefined ? (
-              <Image source={photoSource(photo.url)} accessibilityLabel={photo.label} style={styles.photo} contentFit="contain" />
+              <Image key={photo.key} source={photoSource(photo.url)} accessibilityLabel={photo.label} style={styles.photo} contentFit="contain" />
             ) : (
               <SightingPhoto
+                key={photo.key}
                 uri={photo.uri}
                 base64={photo.base64}
                 accessibilityLabel={photo.label}
@@ -106,7 +107,7 @@ export function PhotoViewer({
               >
                 <Text style={styles.pagerText}>{'\u2039'}</Text>
               </Pressable>
-              <Text testID="photo-viewer-count" style={styles.count}>
+              <Text testID="photo-viewer-count" accessibilityLiveRegion="polite" style={styles.count}>
                 {t('photoViewerCount').replace('{n}', String(at + 1)).replace('{total}', String(photos.length))}
               </Text>
               <Pressable

@@ -3,10 +3,10 @@ import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } f
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useLanguage } from '@/context/LanguageContext';
-import { clampOffset, clampScale, scaleFromWheel, stepScale } from '@/lib/photoZoom';
+import { clampOffset, scaleFromWheel, stepScale, zoomAbout } from '@/lib/photoZoom';
 import { fonts, radii, spacing } from '@/constants/theme';
 
-/** A double-tap zooms to this; a second double-tap zooms back out. */
+/** A double-tap zooms to this, about the tapped point; a second double-tap zooms back out. */
 const DOUBLE_TAP_SCALE = 2.5;
 const SETTLE_MS = 180;
 
@@ -24,7 +24,16 @@ const SETTLE_MS = 180;
  * Needs a gesture-handler root above it, which the full-screen view puts
  * inside its pop-up (Android doesn't pass touches to a root outside a Modal).
  */
-export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNode; resetKey: string }) {
+export function ZoomablePhoto({
+  children,
+  resetKey,
+  onTap,
+}: {
+  children: React.ReactNode;
+  resetKey: string;
+  /** A single tap on the photo while it is not zoomed (the viewer closes). Waits for a double-tap to fail first. */
+  onTap?: () => void;
+}) {
   const { t } = useLanguage();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -35,6 +44,9 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
   const boxW = useSharedValue(0);
   const boxH = useSharedValue(0);
   const areaRef = useRef<View>(null);
+  // The latest onTap, for the tap handler (which runs on the JS thread but is rebuilt only when the parent renders).
+  const onTapRef = useRef(onTap);
+  onTapRef.current = onTap;
 
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -44,49 +56,72 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
     [boxW, boxH],
   );
 
-  /** Go to `next` (clamped) with the photo kept on screen; used by the buttons, the wheel and the reset. */
+  /**
+   * Go to `next` (clamped) around `focal` (from the area's centre), keeping the
+   * photo on screen; used by the buttons ({0, 0}), the wheel and the reset.
+   * Sets the saved values too, so the next gesture starts from here.
+   */
   const setZoom = useCallback(
-    (next: number, animate: boolean) => {
-      const s = clampScale(next);
-      const o = clampOffset({ x: x.value, y: y.value }, s, { width: boxW.value, height: boxH.value });
+    (next: number, focal: { x: number; y: number }, animate: boolean) => {
+      const to = zoomAbout({ scale: savedScale.value, x: savedX.value, y: savedY.value }, next, focal, {
+        width: boxW.value,
+        height: boxH.value,
+      });
       cancelAnimation(scale);
       cancelAnimation(x);
       cancelAnimation(y);
-      scale.value = animate ? withTiming(s, { duration: SETTLE_MS }) : s;
-      x.value = animate ? withTiming(o.x, { duration: SETTLE_MS }) : o.x;
-      y.value = animate ? withTiming(o.y, { duration: SETTLE_MS }) : o.y;
-      savedScale.value = s;
-      savedX.value = o.x;
-      savedY.value = o.y;
+      scale.value = animate ? withTiming(to.scale, { duration: SETTLE_MS }) : to.scale;
+      x.value = animate ? withTiming(to.x, { duration: SETTLE_MS }) : to.x;
+      y.value = animate ? withTiming(to.y, { duration: SETTLE_MS }) : to.y;
+      savedScale.value = to.scale;
+      savedX.value = to.x;
+      savedY.value = to.y;
     },
     [scale, x, y, savedScale, savedX, savedY, boxW, boxH],
   );
 
   // The next photo starts unzoomed.
   useEffect(() => {
-    setZoom(1, false);
+    setZoom(1, { x: 0, y: 0 }, false);
   }, [resetKey, setZoom]);
 
-  // A trackpad pinch reaches the website as a wheel event with ctrl held.
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const el = areaRef.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return undefined;
+    // A trackpad pinch reaches the website as a wheel event with ctrl held; zoom about the pointer.
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      setZoom(scaleFromWheel(savedScale.value, e.deltaY), false);
+      const r = el.getBoundingClientRect();
+      setZoom(
+        scaleFromWheel(savedScale.value, e.deltaY),
+        { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 },
+        false,
+      );
     };
+    // A browser starts dragging the picture itself when a mouse drags it, which cancels the pan.
+    const noDrag = (e: Event) => e.preventDefault();
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('dragstart', noDrag);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('dragstart', noDrag);
+    };
   }, [setZoom, savedScale]);
 
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
-      scale.value = clampScale(savedScale.value * e.scale);
-      const o = clampOffset({ x: x.value, y: y.value }, scale.value, { width: boxW.value, height: boxH.value });
-      x.value = o.x;
-      y.value = o.y;
+      // About the fingers' centre, from where this pinch started, so moving the fingers moves the photo too.
+      const to = zoomAbout(
+        { scale: savedScale.value, x: savedX.value, y: savedY.value },
+        savedScale.value * e.scale,
+        { x: e.focalX - boxW.value / 2, y: e.focalY - boxH.value / 2 },
+        { width: boxW.value, height: boxH.value },
+      );
+      scale.value = to.scale;
+      x.value = to.x;
+      y.value = to.y;
     })
     .onEnd(() => {
       savedScale.value = scale.value;
@@ -95,6 +130,7 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
     });
 
   const pan = Gesture.Pan()
+    .maxPointers(1)
     .onUpdate((e) => {
       const o = clampOffset(
         { x: savedX.value + e.translationX, y: savedY.value + e.translationY },
@@ -111,17 +147,29 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
-    .onEnd((_e, success) => {
+    .onEnd((e, success) => {
       if (!success) return;
-      const next = scale.value > 1 ? 1 : DOUBLE_TAP_SCALE;
-      scale.value = withTiming(next, { duration: SETTLE_MS });
-      savedScale.value = next;
-      if (next === 1) {
-        x.value = withTiming(0, { duration: SETTLE_MS });
-        y.value = withTiming(0, { duration: SETTLE_MS });
-        savedX.value = 0;
-        savedY.value = 0;
-      }
+      const to = zoomAbout(
+        { scale: savedScale.value, x: savedX.value, y: savedY.value },
+        savedScale.value > 1 ? 1 : DOUBLE_TAP_SCALE,
+        { x: e.x - boxW.value / 2, y: e.y - boxH.value / 2 },
+        { width: boxW.value, height: boxH.value },
+      );
+      scale.value = withTiming(to.scale, { duration: SETTLE_MS });
+      x.value = withTiming(to.x, { duration: SETTLE_MS });
+      y.value = withTiming(to.y, { duration: SETTLE_MS });
+      savedScale.value = to.scale;
+      savedX.value = to.x;
+      savedY.value = to.y;
+    });
+
+  // Runs on the JS thread, so it can call React. Listed after the double-tap in an Exclusive,
+  // it only fires once the double-tap has failed.
+  const singleTap = Gesture.Tap()
+    .numberOfTaps(1)
+    .runOnJS(true)
+    .onEnd((_e, success) => {
+      if (success && savedScale.value <= 1) onTapRef.current?.();
     });
 
   const photoStyle = useAnimatedStyle(() => ({
@@ -130,15 +178,23 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
 
   return (
     <View ref={areaRef} style={styles.area} onLayout={onLayout} testID="photo-zoom-area">
-      <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
-        <Animated.View style={[styles.photo, photoStyle]}>{children}</Animated.View>
+      <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))}>
+        {/* Not moved or scaled itself, so the touch positions are measured from the area. */}
+        <View style={styles.hit} collapsable={false}>
+          <Animated.View style={[styles.photo, photoStyle]}>
+            {/* The picture takes no pointer events: the gestures belong to the box around it, and a browser can't pick the picture up. */}
+            <View style={styles.picture} testID="photo-zoom-picture">
+              {children}
+            </View>
+          </Animated.View>
+        </View>
       </GestureDetector>
       <View style={styles.buttons} pointerEvents="box-none">
         <Pressable
           testID="photo-zoom-in"
           accessibilityRole="button"
           accessibilityLabel={t('mapZoomIn')}
-          onPress={() => setZoom(stepScale(savedScale.value, 1), true)}
+          onPress={() => setZoom(stepScale(savedScale.value, 1), { x: 0, y: 0 }, true)}
           style={styles.button}
         >
           <Text style={styles.buttonText}>+</Text>
@@ -147,10 +203,10 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
           testID="photo-zoom-out"
           accessibilityRole="button"
           accessibilityLabel={t('mapZoomOut')}
-          onPress={() => setZoom(stepScale(savedScale.value, -1), true)}
+          onPress={() => setZoom(stepScale(savedScale.value, -1), { x: 0, y: 0 }, true)}
           style={styles.button}
         >
-          <Text style={styles.buttonText}>{'−'}</Text>
+          <Text style={styles.buttonText}>{'\u2212'}</Text>
         </Pressable>
       </View>
     </View>
@@ -158,8 +214,10 @@ export function ZoomablePhoto({ children, resetKey }: { children: React.ReactNod
 }
 
 const styles = StyleSheet.create({
-  area: { flex: 1, overflow: 'hidden' },
+  area: { flex: 1, overflow: 'hidden', userSelect: 'none' },
+  hit: { flex: 1, overflow: 'hidden' },
   photo: { width: '100%', height: '100%' },
+  picture: { width: '100%', height: '100%', pointerEvents: 'none' },
   buttons: {
     position: 'absolute',
     right: spacing[2],
