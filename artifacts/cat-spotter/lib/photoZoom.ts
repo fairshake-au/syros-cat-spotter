@@ -31,7 +31,7 @@ export function clampScale(n: number): number {
  */
 export function clampOffset(offset: Offset, scale: number, box: Box): Offset {
   'worklet';
-  const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isNaN(scale) ? MIN_SCALE : scale));
+  const s = clampScale(scale);
   const maxX = (box.width * (s - 1)) / 2;
   const maxY = (box.height * (s - 1)) / 2;
   return {
@@ -66,7 +66,7 @@ export interface Zoom extends Offset {
  */
 export function zoomAbout(from: Zoom, toScale: number, focal: Offset, box: Box): Zoom {
   'worklet';
-  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isNaN(toScale) ? MIN_SCALE : toScale));
+  const scale = clampScale(toScale);
   const ratio = scale / from.scale;
   const offset = clampOffset(
     { x: focal.x - (focal.x - from.x) * ratio, y: focal.y - (focal.y - from.y) * ratio },
