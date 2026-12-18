@@ -20,6 +20,7 @@ vi.mock('expo-location', () => ({
 
 import {
   getLocationPermission,
+  isRefused,
   mapNativePermission,
   mapWebPermission,
 } from '../locationPermission';
@@ -99,5 +100,16 @@ describe('getLocationPermission', () => {
     platformOS = 'web';
     setNavigator({});
     expect(await getLocationPermission('shared')).toBe('granted');
+  });
+});
+
+describe('isRefused (SYC-871: what cuts the map start\'s wait short)', () => {
+  it('is true only while permission is actually refused', () => {
+    expect(isRefused('denied-final')).toBe(true);
+    expect(isRefused('denied-can-ask')).toBe(true);
+    // An earlier ask that failed (a timeout, no fix) is not a refusal: later
+    // photos still wait for the phone.
+    expect(isRefused('granted')).toBe(false);
+    expect(isRefused('not-asked')).toBe(false);
   });
 });

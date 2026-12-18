@@ -38,7 +38,8 @@ describe('Retake photo on the New spot screen', () => {
     expect(retakeFirstPhoto).toMatch(/setCapturedAt\(null\)/);
     expect(retakeFirstPhoto).toMatch(/setFirstTakenAtMs\(null\)/);
     expect(retakeFirstPhoto).toMatch(/photoFingerprintRef\.current = undefined/);
-    expect(retakeFirstPhoto).toMatch(/setPickedCoords\(null\)/);
+    // The pin goes with the map start (resetMapStart -> mapPin.reset(), useMapPin.test.tsx).
+    expect(retakeFirstPhoto).toMatch(/resetMapStart\(\)/);
   });
 
   it('SYC-415: retaking keeps the extra photos', () => {

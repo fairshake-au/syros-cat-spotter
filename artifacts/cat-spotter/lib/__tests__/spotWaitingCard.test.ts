@@ -37,7 +37,7 @@ describe('the waiting card on the New spot screen', () => {
 
   it('takes the map\'s place, above the send button (spec test 13)', () => {
     const card = source.indexOf('<WaitingCard choice={waitChoice}');
-    const map = source.indexOf('<LocationPicker');
+    const map = source.indexOf('<SpotMap');
     const button = source.indexOf("t('checkForMatches')");
     expect(card).toBeGreaterThan(-1);
     expect(card).toBeLessThan(map);

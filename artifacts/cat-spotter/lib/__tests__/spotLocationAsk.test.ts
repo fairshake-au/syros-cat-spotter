@@ -62,9 +62,9 @@ describe('the Spot screen location card', () => {
     const auto = effects().find((e) => /shouldAutoAsk\(/.test(e.body));
     expect(auto, 'no effect calls shouldAutoAsk').toBeDefined();
     expect(auto!.body).toMatch(/shouldAutoAsk\(rawLocationAsk, photo, autoAskedPhotoRef\.current\)/);
-    expect(auto!.body).toMatch(/askAndLocate\(\)/);
     // F4: tracked as the automatic ask, so the map holds while the phone's box is up.
-    expect(auto!.body).toMatch(/trackAsk\('auto', askAndLocate\(\)\)/);
+    // Re-review 3: a refusal is remembered for this photo.
+    expect(auto!.body).toMatch(/trackAsk\('auto', askAndLocate\(reportOff\(photo\)\)\)/);
     expect(auto!.body).toMatch(/autoAskedPhotoRef\.current = photo/);
     expect(auto!.body).toMatch(/setAnsweredThisPhoto\(true\)/);
     expect(auto!.deps).toContain('photo');
@@ -72,25 +72,42 @@ describe('the Spot screen location card', () => {
 
   it('holds the view through the helper, for the map start and the card alike (F1)', () => {
     expect(source).toMatch(
-      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: !!coords,\s*\}\);/,
+      /const locationAsk = effectiveLocationAsk\(\{\s*raw: rawLocationAsk,\s*askFrom,\s*hasCoords: positionIsCurrent\(position, Date\.now\(\)\),\s*hasStart: mapStart !== null,\s*holdOver: askHoldOver,\s*\}\);/,
     );
     expect(source).toMatch(/view=\{locationAsk\}/);
+    // SYC-871: the hold has its own time per ask (hooks/useAskHold.ts).
+    expect(source).toMatch(/const askHoldOver = useAskHold\(askFrom, askSeq\);/);
+    // Each ask gets its own hold time.
+    expect(between('const trackAsk = ', 'const onUseWhereIAm = ')).toMatch(/setAskSeq\(\(n\) => n \+ 1\)/);
   });
 
   it('keeps "Check for matches" off while the view is held, so a hidden pin is never sent', () => {
     const label = source.indexOf("t('checkForMatches')");
     expect(label).toBeGreaterThan(-1);
     const button = source.slice(source.lastIndexOf('<Button', label), label);
-    expect(button).toMatch(/disabled=\{!canCheckForMatches\(mapStart, locationAsk\)/);
+    expect(button).toMatch(/disabled=\{!canCheckForMatches\(mapStart, locationAsk, useHereRunning\)/);
   });
 
   it('hides the map and its pin while the card shows (F3)', () => {
-    expect(source).toMatch(/\) : pickedCoords && locationAsk !== 'card' && \(\s*<LocationPicker/);
+    expect(source).toMatch(/\) : pickedCoords && locationAsk !== 'card' && \(\s*<SpotMap/);
   });
 
   it('shows no card UI during the automatic ask: the phone\'s box is the UI (F4)', () => {
     const where = between("{t('whereDidYouSeeIt')}", '<LocationAskCard');
     expect(where).toMatch(/askFrom !== 'auto'/);
+  });
+
+  // SYC-871: the map has its own "Use where I am now"; the small "Use where I am"
+  // link did the same job, so it is never shown. The card and the "location is
+  // off" help stay.
+  it('never shows the small link, and keeps the card and the off help', () => {
+    const where = between("{t('whereDidYouSeeIt')}", '<LocationAskCard');
+    expect(where).toMatch(
+      /\(locationAsk === 'card' \|\|\s*locationAsk === 'off-native' \|\|\s*locationAsk === 'off-web'\)/,
+    );
+    expect(where).not.toMatch(/locationAsk === 'link'/);
+    // Only the card asks from here now.
+    expect(between('const onUseWhereIAm = ', 'const onPutPinOnMap = ')).toMatch(/trackAsk\('card', askAndLocate\(reportOff\(photo\)\)\)/);
   });
 
   it('tells the map start what the screen shows', () => {
@@ -105,14 +122,14 @@ describe('the Spot screen location card', () => {
   it('both card buttons answer for this photo; only the map one remembers the map', () => {
     const use = between('const onUseWhereIAm = ', 'const onPutPinOnMap = ');
     expect(use).toMatch(/setAnsweredThisPhoto\(true\)/);
-    expect(use).toMatch(/askAndLocate\(\)/);
+    expect(use).toMatch(/askAndLocate\(reportOff\(photo\)\)/);
     const map = between('const onPutPinOnMap = ', '};');
     expect(map).toMatch(/chooseMap\(\)/);
     expect(map).toMatch(/setAnsweredThisPhoto\(true\)/);
   });
 
   it('shows the card under "Where did you see it?", above the map', () => {
-    const where = between("{t('whereDidYouSeeIt')}", '<LocationPicker');
+    const where = between("{t('whereDidYouSeeIt')}", '<SpotMap');
     expect(where).toMatch(/<LocationAskCard\s/);
     expect(where).toMatch(/onUse=\{onUseWhereIAm\}/);
     expect(where).toMatch(/onMap=\{onPutPinOnMap\}/);

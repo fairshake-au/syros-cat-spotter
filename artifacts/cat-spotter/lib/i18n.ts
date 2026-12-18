@@ -399,6 +399,7 @@ const en: Dict = {
   notificationUnread: 'Unread',
   mapZoomIn: 'Zoom in',
   mapZoomOut: 'Zoom out',
+  mapFullScreen: 'Show the map full screen',
   mapResetNorth: 'Turn the map back to north',
   // SYC-705: the website map when MapLibre can't draw or can't download.
   mapNoWebgl: 'The map can’t show in this browser.',
@@ -983,6 +984,12 @@ const en: Dict = {
   photoAlreadyLoggedOpen: 'Open that sighting',
   // SYC-166 slice 4: the map starts in Ermoupoli (spec photo-location-from-library.md §8).
   mapStartedInTown: "We've started the map in Ermoupoli. Drag it to where you saw the cat.",
+  // SYC-871: "Did you see the cat here?", asked once before an untouched Ermoupoli pin is sent.
+  placeCheckTitle: 'Did you see the cat here?',
+  placeCheckBody: "We couldn't find where you are, so the pin is in the middle of Ermoupoli.",
+  placeCheckBodyStarted: 'We started the pin in the middle of Ermoupoli.',
+  placeCheckMove: 'Move the pin',
+  placeCheckYes: 'Yes, it was here',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French
@@ -1432,6 +1439,7 @@ const el: Dict = {
   notificationUnread: 'Αδιάβαστη',
   mapZoomIn: 'Μεγέθυνση',
   mapZoomOut: 'Σμίκρυνση',
+  mapFullScreen: 'Χάρτης σε πλήρη οθόνη',
   mapResetNorth: 'Γύρνα τον χάρτη ξανά προς τον βορρά',
   mapNoWebgl: 'Ο χάρτης δεν μπορεί να εμφανιστεί σε αυτόν τον browser.',
   mapLoadFailed: 'Ο χάρτης δεν φόρτωσε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.',
@@ -1978,6 +1986,12 @@ const el: Dict = {
   photoAlreadyLoggedOpen: 'Άνοιγμα της θέασης',
   // SYC-166 slice 4: needs native review (SYC-4, SYC-346).
   mapStartedInTown: 'Ξεκινήσαμε τον χάρτη στην Ερμούπολη. Σύρε τον εκεί όπου είδες τη γάτα.',
+  // SYC-871: needs native review (SYC-4, SYC-346).
+  placeCheckTitle: 'Είδες τη γάτα εδώ;',
+  placeCheckBody: 'Δεν βρήκαμε πού βρίσκεσαι, οπότε η πινέζα είναι στη μέση της Ερμούπολης.',
+  placeCheckBodyStarted: 'Βάλαμε την πινέζα στη μέση της Ερμούπολης για αρχή.',
+  placeCheckMove: 'Μετακίνησε την πινέζα',
+  placeCheckYes: 'Ναι, ήταν εδώ',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French
@@ -2427,6 +2441,7 @@ const fr: Dict = {
   notificationUnread: 'Non lue',
   mapZoomIn: 'Zoomer',
   mapZoomOut: 'Dézoomer',
+  mapFullScreen: 'Afficher la carte en plein écran',
   mapResetNorth: 'Remets la carte face au nord',
   mapNoWebgl: 'La carte ne peut pas s’afficher dans ce navigateur.',
   mapLoadFailed: 'La carte n’a pas pu se charger. Vérifie ta connexion et réessaie.',
@@ -2974,6 +2989,12 @@ const fr: Dict = {
   photoAlreadyLoggedOpen: 'Ouvrir cette observation',
   // SYC-166 slice 4: needs native review (SYC-4, SYC-346).
   mapStartedInTown: 'On a démarré la carte à Ermoupoli. Fais-la glisser là où tu as vu le chat.',
+  // SYC-871: needs native review (SYC-4, SYC-346).
+  placeCheckTitle: 'As-tu vu le chat ici ?',
+  placeCheckBody: 'On n’a pas trouvé où tu es, donc l’épingle est au milieu d’Ermoupoli.',
+  placeCheckBodyStarted: 'On a mis l’épingle au milieu d’Ermoupoli pour commencer.',
+  placeCheckMove: 'Déplacer l’épingle',
+  placeCheckYes: 'Oui, c’était ici',
   // SYC-48 / SYC-36 (match-wait plan PR 1): the waiting card, the twenty starter
   // facts and the feeding nudge, word for word from docs/specs/starter-facts.md §4
   // and docs/specs/feeding-nudge.md §5 (a test compares them). Greek and French

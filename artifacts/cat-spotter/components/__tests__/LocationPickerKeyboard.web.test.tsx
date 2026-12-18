@@ -17,6 +17,8 @@ import { FakeMap, lastMap, resetMaplibreFake } from '../map/__mocks__/maplibreFa
 vi.mock('maplibre-gl', async () => (await import('../map/__mocks__/maplibreFake')).maplibreModule);
 vi.mock('pmtiles', async () => (await import('../map/__mocks__/maplibreFake')).pmtilesModule);
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+// The web picker reads positions through lib/currentPosition, which imports this.
+vi.mock('expo-location', () => ({}));
 vi.mock('@/hooks/useColors', () => ({
   useColors: () => new Proxy({}, { get: () => '#123456' }),
 }));

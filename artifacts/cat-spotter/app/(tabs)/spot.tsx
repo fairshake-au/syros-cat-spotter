@@ -39,9 +39,16 @@ import {
 import {
   optimizePhotoForUpload,
 } from '@/lib/photoUpload';
-import { useAppLocation } from '@/context/LocationContext';
+import { useAppLocation, type AskOutcome } from '@/context/LocationContext';
+import { isRefused } from '@/lib/locationPermission';
+import { useFreshMapPosition } from '@/hooks/useFreshMapPosition';
+import { useUseHere, type UseHereAnswer } from '@/hooks/useUseHere';
+import { useMapPin } from '@/hooks/useMapPin';
+import { useAskHold } from '@/hooks/useAskHold';
 import { OfflineBanner } from '@/components/OfflineBanner';
-import { LocationPicker } from '@/components/LocationPicker';
+import { SpotMap } from '@/components/SpotMap';
+import { PlaceCheckSheet } from '@/components/PlaceCheckSheet';
+import { usePlaceCheck } from '@/hooks/usePlaceCheck';
 import { WaitingCard } from '@/components/WaitingCard';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { athensDay } from '@/lib/athensDay';
@@ -114,13 +121,12 @@ import { extrasOf } from '@/lib/offlineQueue';
 import {
   MAP_START_WAIT_MS,
   canCheckForMatches,
-  isSpotterMove,
   mapStartHintKey,
   needsHelpCoords,
-  nextMapStart,
+  placeCheckWording,
+  positionIsCurrent,
   resolveMapStart,
   type PickSource,
-  type ReadyMapStart,
 } from '@/lib/mapStart';
 import {
   effectiveLocationAsk,
@@ -199,12 +205,13 @@ export default function SpotScreen() {
   // camera photo, or straight after one for a spotter who shared before.
   const {
     coords,
-    denied,
+    coordsAt,
     loading: locating,
     permission,
     choice,
     checked,
     askAndLocate,
+    recheck,
     chooseMap,
   } = useAppLocation();
   const [photo, setPhotoState] = useState<PickedPhoto | null>(null);
@@ -351,33 +358,54 @@ export default function SpotScreen() {
     void markPhotoTipsSeen(AsyncStorage);
   };
 
-  // The location the user confirms on the map (initialized from GPS).
-  const [pickedCoords, setPickedCoords] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
   const tiles = useOfflineTiles();
 
   // SYC-166 slice 4: where the map starts (lib/mapStart.ts). A library photo
   // with no usable phone position starts in Ermoupoli; SYC-308 gives the
   // camera and live view the same fallback when location is refused or slow.
   const [pickSource, setPickSource] = useState<PickSource | null>(null);
-  const [mapStart, setMapStart] = useState<ReadyMapStart | null>(null);
-  // Bumped with every new start, so the map remounts there: it positions
-  // itself from its first coordinates only (LocationPicker.tsx).
-  const [mapStartKey, setMapStartKey] = useState(0);
-  // Whether the spotter has moved the map since it started. Until then an
-  // Ermoupoli start gives way to a late phone fix on Syros.
-  const [mapTouched, setMapTouched] = useState(false);
+  // SYC-871: the pin (hooks/useMapPin.ts): where the map started, whether the
+  // spotter has touched it, how many times they moved it, and where it is now
+  // (the location the spotter confirms on the map).
+  const mapPin = useMapPin();
+  const { start: mapStart, startKey: mapStartKey, touched: mapTouched, moves: pinMoves, pin: pickedCoords } = mapPin;
   const [mapWaitedMs, setMapWaitedMs] = useState(0);
+  // SYC-871: what cuts the map start's wait short is permission refused now,
+  // not the provider's "denied" (which also means the last ask found nothing).
+  const refused = isRefused(permission);
+  // SYC-871: whether "Use where I am now" is looking.
+  const [useHereRunning, setUseHereRunning] = useState(false);
+  // SYC-871: lookups dropped because the question that started them was closed.
+  const [lookupsDropped, setLookupsDropped] = useState(0);
+  // SYC-871: the newest position with a known time. A photo with no position
+  // under a minute old gets a fresh lookup; the answer is tied to the photo.
+  // Re-review 3: whether a lookup or ask for this photo came back off (refused,
+  // or location services off), for what "Did you see the cat here?" says.
+  const [offThisPhoto, setOffThisPhoto] = useState(false);
+  const photoNowRef = React.useRef(photo);
+  photoNowRef.current = photo;
+  const markOff = React.useCallback((forPhoto: object | null) => {
+    if (forPhoto !== null && photoNowRef.current === forPhoto) setOffThisPhoto(true);
+  }, []);
+  const reportOff = (forPhoto: object | null) => (outcome: AskOutcome) => {
+    if (outcome.kind === 'refused') markOff(forPhoto);
+  };
+  const position = useFreshMapPosition({ photo, permission, coords, coordsAt, onOff: markOff });
   // SYC-524: whether the spotter answered the location card (either button,
   // or the small link) for this photo. Reset in resetMapStart.
   const [answeredThisPhoto, setAnsweredThisPhoto] = useState(false);
+  // SYC-871: for this photo, whether the app looked for the spotter (an ask,
+  // or "Use where I am now"), and whether they chose to place the pin
+  // themselves. They decide what "Did you see the cat here?" says.
+  const [lookedThisPhoto, setLookedThisPhoto] = useState(false);
+  const [choseMapThisPhoto, setChoseMapThisPhoto] = useState(false);
   // Where a running ask started ('auto' = straight after the photo), so its
   // button can say "Getting your location…" and the map holds. A token, so a
   // stale ask finishing can't clear a newer one.
   const [askFrom, setAskFrom] = useState<AskFrom>(null);
   const askTokenRef = React.useRef(0);
+  // Counts asks, so each gets its own hold time (hooks/useAskHold.ts).
+  const [askSeq, setAskSeq] = useState(0);
   // The photo the 'auto-ask' already asked for: once per photo, never a loop.
   const autoAskedPhotoRef = React.useRef<PickedPhoto | null>(null);
   const rawLocationAsk = locationAskView({
@@ -392,14 +420,22 @@ export default function SpotScreen() {
   // While "Use where I am" from the card (or the automatic ask) waits for the
   // phone, the view holds at 'card' and no pin is placed: the fix, a refusal
   // or the timeout ends it, and "I'll put the pin on the map" stays available.
+  // Only a current position ends the hold; an old one doesn't count.
+  // SYC-871: never once the map has a start for this photo (the tab coming
+  // back on Safari can start an automatic ask), and never past MAP_START_WAIT_MS.
+  const askHoldOver = useAskHold(askFrom, askSeq);
   const locationAsk = effectiveLocationAsk({
     raw: rawLocationAsk,
     askFrom,
-    hasCoords: !!coords,
+    hasCoords: positionIsCurrent(position, Date.now()),
+    hasStart: mapStart !== null,
+    holdOver: askHoldOver,
   });
   const trackAsk = React.useCallback((from: Exclude<AskFrom, null>, ask: Promise<unknown>) => {
     const token = ++askTokenRef.current;
     setAskFrom(from);
+    setAskSeq((n) => n + 1);
+    setLookedThisPhoto(true);
     void ask.finally(() => {
       if (askTokenRef.current === token) setAskFrom(null);
     });
@@ -410,11 +446,11 @@ export default function SpotScreen() {
     if (!shouldAutoAsk(rawLocationAsk, photo, autoAskedPhotoRef.current)) return;
     autoAskedPhotoRef.current = photo;
     setAnsweredThisPhoto(true);
-    trackAsk('auto', askAndLocate());
+    trackAsk('auto', askAndLocate(reportOff(photo)));
   }, [photo, rawLocationAsk, askAndLocate, trackAsk]);
   const onUseWhereIAm = () => {
     setAnsweredThisPhoto(true);
-    trackAsk(locationAsk === 'card' ? 'card' : 'link', askAndLocate());
+    trackAsk('card', askAndLocate(reportOff(photo)));
   };
   const onPutPinOnMap = () => {
     // A running ask is left to finish: a late fix still moves an unmoved map
@@ -423,6 +459,7 @@ export default function SpotScreen() {
     setAskFrom(null);
     chooseMap();
     setAnsweredThisPhoto(true);
+    setChoseMapThisPhoto(true);
   };
   const openLocationSettings = () => {
     // Nothing better to offer if the phone can't open them: the map works.
@@ -437,34 +474,92 @@ export default function SpotScreen() {
   }, [photo]);
   React.useEffect(() => {
     if (!photo || !pickSource) return;
-    const next = nextMapStart(
-      mapStart,
+    if (useHereRunning && mapStart) return;
+    // nextMapStart (inside offer) decides whether this answer replaces the start.
+    mapPin.offer(
       resolveMapStart({
         source: pickSource,
-        phone: { coords, denied, loading: locating },
+        phone: {
+          coords: position?.coords ?? null,
+          at: position?.at ?? null,
+          denied: refused,
+          loading: locating,
+        },
         waitedMs: mapWaitedMs,
+        now: Date.now(),
         ask: locationAsk,
       }),
-      mapTouched,
     );
-    if (next && next !== mapStart) {
-      setMapStart(next);
-      setMapStartKey((k) => k + 1);
-      setPickedCoords({ latitude: next.coords.latitude, longitude: next.coords.longitude });
+  }, [photo, pickSource, position, refused, locating, mapWaitedMs, mapStart, mapTouched, locationAsk, useHereRunning]);
+  // SYC-871: "Use where I am now". A good answer is a new start from the phone
+  // (even if the pin had been moved, and even off Syros) and the map is
+  // re-centred there. Nothing here counts as the spotter moving the pin.
+  const onUseHereFound = mapPin.found;
+  const lookUpHere = useUseHere({
+    photo,
+    sending: submitting || waitChoice !== null,
+    pinMoves,
+    dropped: lookupsDropped,
+    permission,
+    askAndLocate,
+    recheck,
+    onFound: onUseHereFound,
+  });
+  // While it runs, a position the ask brings in must not move the pin first.
+  // One lookup at a time between the map's button and the question's. A new
+  // photo clears it (resetMapStart), so an old photo's lookup can't hold back
+  // the new one's start, and its late end clears nothing.
+  const useHereActiveRef = React.useRef<number | null>(null);
+  const useHereSeqRef = React.useRef(0);
+  // The run the question's button started, if one is running.
+  const sheetRunRef = React.useRef<number | null>(null);
+  const onUseHere = async (fromSheet = false): Promise<UseHereAnswer> => {
+    if (useHereActiveRef.current !== null) return 'ok';
+    setLookedThisPhoto(true);
+    const id = ++useHereSeqRef.current;
+    useHereActiveRef.current = id;
+    sheetRunRef.current = fromSheet ? id : null;
+    setUseHereRunning(true);
+    const forPhoto = photo;
+    try {
+      const answer = await lookUpHere();
+      if (answer === 'off') markOff(forPhoto);
+      return answer;
+    } finally {
+      if (sheetRunRef.current === id) sheetRunRef.current = null;
+      if (useHereActiveRef.current === id) {
+        useHereActiveRef.current = null;
+        setUseHereRunning(false);
+      }
     }
-  }, [photo, pickSource, coords, denied, locating, mapWaitedMs, mapStart, mapTouched, locationAsk]);
-  const onMapMoved = (next: { latitude: number; longitude: number }) => {
-    if (mapStart && isSpotterMove(mapStart.coords, next)) setMapTouched(true);
-    setPickedCoords(next);
+  };
+  // Closing the question drops a lookup it started: the pin must not jump while
+  // the spotter places it, and the map's own button is free again at once.
+  const dropSheetLookup = () => {
+    if (sheetRunRef.current === null || sheetRunRef.current !== useHereActiveRef.current) return;
+    dropLookup();
+  };
+  // Drops whatever lookup is running (M6: a send does this, so after a failed
+  // send the map's button is free, never silently busy).
+  const dropLookup = () => {
+    if (useHereActiveRef.current === null) return;
+    sheetRunRef.current = null;
+    useHereActiveRef.current = null;
+    setLookupsDropped((n) => n + 1);
+    setUseHereRunning(false);
   };
   /** A new photo, a retake or a discard: the map starts afresh. */
   const resetMapStart = () => {
-    setMapStart(null);
+    mapPin.reset();
     setMapWaitedMs(0);
-    setMapTouched(false);
-    setPickedCoords(null);
+    setUseHereRunning(false);
+    useHereActiveRef.current = null;
+    sheetRunRef.current = null;
     // SYC-524: each new photo gets its own answer to the location card.
     setAnsweredThisPhoto(false);
+    setLookedThisPhoto(false);
+    setChoseMapThisPhoto(false);
+    setOffThisPhoto(false);
     askTokenRef.current += 1;
     setAskFrom(null);
   };
@@ -523,7 +618,6 @@ export default function SpotScreen() {
     photoFingerprintRef.current = undefined;
     setFirstTakenAtMs(null);
     setPhotoProblem(null);
-    setPickedCoords(null);
     resetMapStart();
     setPickSource(null);
   };
@@ -981,6 +1075,8 @@ export default function SpotScreen() {
       if (!photo || !finalCoords || !deviceId) return;
       // The busy flag covers the offline branch too.
       setSubmitting(true);
+      // A lookup still running would only be thrown away: free its button now.
+      dropLookup();
       // A photo still being picked for the boxes must not join this spot.
       spotGenerationRef.current += 1;
       // SYC-574: the hint this spot leaves with. It goes to review (online)
@@ -1596,6 +1692,22 @@ export default function SpotScreen() {
     </View>
   );
 
+  // SYC-871: an untouched Ermoupoli pin is asked about before anything is sent,
+  // saved or queued (lib/mapStart.ts shouldAskPlace). Yes counts as the spotter
+  // placing the pin, then sends what Check for matches would have sent.
+  const placeCheck = usePlaceCheck({
+    photo,
+    start: mapStart,
+    touched: mapTouched,
+    send: submit,
+    markTouched: mapPin.markTouched,
+  });
+
+  const closePlaceCheck = () => {
+    dropSheetLookup();
+    placeCheck.close();
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + bannerReserve + 8 }]}>
@@ -1736,13 +1848,13 @@ export default function SpotScreen() {
                   {t(mapStartHintKey(mapStart))}
                 </Text>
               )}
-              {/* SYC-524: the explain-first card, the small link or the
-                  "location is off" line, above the map. */}
+              {/* SYC-524: the explain-first card or the "location is off"
+                  line, above the map. SYC-871: never the small "Use where I
+                  am" link: the map has its own Use where I am now. */}
               {/* Nothing during the automatic ask: the phone's box is the UI. */}
               {!waitChoice &&
                 askFrom !== 'auto' &&
                 (locationAsk === 'card' ||
-                  locationAsk === 'link' ||
                   locationAsk === 'off-native' ||
                   locationAsk === 'off-web') && (
                   <LocationAskCard
@@ -1758,11 +1870,14 @@ export default function SpotScreen() {
               {shouldShowWaitingCard({ waiting: waitChoice !== null }) && waitChoice ? (
                 <WaitingCard choice={waitChoice} progress={waitProgress} t={t} />
               ) : pickedCoords && locationAsk !== 'card' && (
-                <LocationPicker
-                  key={mapStartKey}
+                <SpotMap
+                  startKey={mapStartKey}
                   latitude={pickedCoords.latitude}
                   longitude={pickedCoords.longitude}
-                  onChange={onMapMoved}
+                  onChange={mapPin.moved}
+                  onUseHere={onUseHere}
+                  offHelpShown={locationAsk === 'off-native' || locationAsk === 'off-web'}
+                  busy={useHereRunning}
                   pinColor={colors.accent}
                   style={styles.locationPicker}
                 />
@@ -1781,8 +1896,8 @@ export default function SpotScreen() {
               variant="accent"
               size="lg"
               block
-              disabled={!canCheckForMatches(mapStart, locationAsk) || !pickedCoords || submitting || !deviceId}
-              onPress={submit}
+              disabled={!canCheckForMatches(mapStart, locationAsk, useHereRunning) || !pickedCoords || submitting || !deviceId}
+              onPress={placeCheck.check}
               iconLeft={
                 submitting ? (
                   <ActivityIndicator color={colors.primaryForeground} size="small" />
@@ -1797,6 +1912,22 @@ export default function SpotScreen() {
                     : t('savingSighting')
                 : t('checkForMatches')}
             </Button>
+            {placeCheck.open && (
+              <PlaceCheckSheet
+                wording={placeCheckWording({
+                  source: pickSource ?? 'library',
+                  permission,
+                  lookedThisPhoto,
+                  offThisPhoto,
+                  choseMap: choseMapThisPhoto,
+                  position,
+                })}
+                busy={useHereRunning}
+                onUseHere={() => onUseHere(true)}
+                onYes={placeCheck.yes}
+                onClose={closePlaceCheck}
+              />
+            )}
             {/* SYC-42: quiet, below the main action; reuses this photo and place. */}
             {photo && !submitting && (
               <NeedsHelpLink

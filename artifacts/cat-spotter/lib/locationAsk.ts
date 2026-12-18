@@ -4,9 +4,11 @@ import type { PickSource } from './mapStart';
 
 /**
  * SYC-524: what the Spot screen shows about location after a photo.
- * 'card' = the explain-first card, 'link' = the small "Use where I am" link,
- * 'off-native' / 'off-web' = the "location is off" line, 'auto-ask' = the
- * spotter already agreed, so ask the system straight away.
+ * 'card' = the explain-first card, 'link' = the spotter places the pin (once
+ * the small "Use where I am" link; SYC-871: nothing is shown for it now, the
+ * map has its own Use where I am now), 'off-native' / 'off-web' = the
+ * "location is off" line, 'auto-ask' = the spotter already agreed, so ask the
+ * system straight away.
  */
 export type LocationAskView = 'none' | 'card' | 'link' | 'off-native' | 'off-web' | 'auto-ask';
 
@@ -42,26 +44,38 @@ export function locationAskView({
   return 'card';
 }
 
-/** Where a running ask started: the card, the small link, or the automatic one. */
-export type AskFrom = 'card' | 'link' | 'auto' | null;
+/** Where a running ask started: the card, or the automatic one. */
+export type AskFrom = 'card' | 'auto' | null;
 
 /**
  * What the screen actually treats as shown. While an ask from the card, or the
  * automatic one, waits for the phone with no position yet, the view holds at
  * 'card': no pin and no Ermoupoli start (the card stays busy; for the
  * automatic ask the phone's box is the UI). A refusal ('off-*') or a fix ends
- * the hold.
+ * the hold. SYC-871: the hold is only for before the photo's first start (once
+ * the map shows, it is never hidden again, and neither the card nor the
+ * automatic ask view replaces it), and never longer than
+ * MAP_START_WAIT_MS (`holdOver`, hooks/useAskHold.ts).
  */
 export function effectiveLocationAsk({
   raw,
   askFrom,
   hasCoords,
+  hasStart = false,
+  holdOver = false,
 }: {
   raw: LocationAskView;
   askFrom: AskFrom;
   hasCoords: boolean;
+  /** The map already has a start for this photo. */
+  hasStart?: boolean;
+  /** This ask has held the map back for MAP_START_WAIT_MS already. */
+  holdOver?: boolean;
 }): LocationAskView {
-  const holding = (askFrom === 'card' || askFrom === 'auto') && !hasCoords;
+  // A map with a start never hides: not for the card (permission back to
+  // not-asked, e.g. "Ask next time" in Settings), nor for an automatic ask.
+  if (hasStart && (raw === 'card' || raw === 'auto-ask')) return 'none';
+  const holding = (askFrom === 'card' || askFrom === 'auto') && !hasCoords && !hasStart && !holdOver;
   return holding && (raw === 'link' || raw === 'none') ? 'card' : raw;
 }
 

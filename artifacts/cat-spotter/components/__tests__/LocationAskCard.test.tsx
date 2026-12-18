@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * SYC-524: the explain-first location card on the Spot screen, and its
- * smaller forms (the "Use where I am" link and the "location is off" lines).
+ * smaller form (the "location is off" lines). SYC-871: the small "Use where I
+ * am" link is gone; the map has its own Use where I am now.
  */
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
@@ -20,7 +21,7 @@ import { LocationAskCard } from '../spot/LocationAskCard';
 const en = TRANSLATIONS.en as Record<string, string>;
 const NEW_KEYS = ['locAskTitle', 'locAskBody', 'locAskUse', 'locAskMap', 'locOffNative', 'locOffWeb'] as const;
 
-function setup(view: 'card' | 'link' | 'off-native' | 'off-web', busy = false) {
+function setup(view: 'card' | 'off-native' | 'off-web', busy = false) {
   const onUse = vi.fn();
   const onMap = vi.fn();
   const onOpenSettings = vi.fn();
@@ -72,15 +73,6 @@ describe('LocationAskCard', () => {
     expect(disabled(map)).toBe(false);
     fireEvent.click(map);
     expect(onMap).toHaveBeenCalledTimes(1);
-  });
-
-  it('link: only the small "Use where I am" link', () => {
-    const { getByText, queryByText, onUse } = setup('link');
-    expect(queryByText(en.locAskTitle)).toBeNull();
-    expect(queryByText(en.locAskBody)).toBeNull();
-    expect(queryByText(en.locAskMap)).toBeNull();
-    fireEvent.click(getByText(en.locAskUse));
-    expect(onUse).toHaveBeenCalledTimes(1);
   });
 
   it('off-native: the line and Open Settings', () => {
