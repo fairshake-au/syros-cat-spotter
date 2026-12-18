@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useLanguage } from '@/context/LanguageContext';
-import { clampOffset, scaleFromWheel, stepScale, zoomAbout } from '@/lib/photoZoom';
+import { clampOffset, scaleFromWheel, stepScale, zoomAbout, type Zoom } from '@/lib/photoZoom';
 import { fonts, radii, spacing } from '@/constants/theme';
 
 /** A double-tap zooms to this, about the tapped point; a second double-tap zooms back out. */
@@ -49,7 +49,7 @@ export function ZoomablePhoto({
   const gesturing = useSharedValue(false);
   const gestureEndedAt = useSharedValue(0);
   const areaRef = useRef<View>(null);
-  // The latest onTap, for the tap handler (which runs on the JS thread but is rebuilt only when the parent renders).
+  // The latest onTap, for the tap handler (which runs on the JS thread and is built once).
   const onTapRef = useRef(onTap);
   onTapRef.current = onTap;
 
@@ -61,17 +61,10 @@ export function ZoomablePhoto({
     [boxW, boxH],
   );
 
-  /**
-   * Go to `next` (clamped) around `focal` (from the area's centre), keeping the
-   * photo on screen; used by the buttons ({0, 0}), the wheel and the reset.
-   * Sets the saved values too, so the next gesture starts from here.
-   */
-  const setZoom = useCallback(
-    (next: number, focal: { x: number; y: number }, animate: boolean) => {
-      const to = zoomAbout({ scale: savedScale.value, x: savedX.value, y: savedY.value }, next, focal, {
-        width: boxW.value,
-        height: boxH.value,
-      });
+  /** Moves to `to` (animated or not) and saves it, so the next gesture starts from here. */
+  const applyZoom = useCallback(
+    (to: Zoom, animate: boolean) => {
+      'worklet';
       cancelAnimation(scale);
       cancelAnimation(x);
       cancelAnimation(y);
@@ -82,7 +75,24 @@ export function ZoomablePhoto({
       savedX.value = to.x;
       savedY.value = to.y;
     },
-    [scale, x, y, savedScale, savedX, savedY, boxW, boxH],
+    [scale, x, y, savedScale, savedX, savedY],
+  );
+
+  /**
+   * Go to `next` (clamped) around `focal` (from the area's centre), keeping the
+   * photo on screen; used by the buttons ({0, 0}), the wheel and the reset.
+   */
+  const setZoom = useCallback(
+    (next: number, focal: { x: number; y: number }, animate: boolean) => {
+      applyZoom(
+        zoomAbout({ scale: savedScale.value, x: savedX.value, y: savedY.value }, next, focal, {
+          width: boxW.value,
+          height: boxH.value,
+        }),
+        animate,
+      );
+    },
+    [applyZoom, savedScale, savedX, savedY, boxW, boxH],
   );
 
   // The next photo starts unzoomed.
@@ -115,88 +125,87 @@ export function ZoomablePhoto({
     };
   }, [setZoom, savedScale]);
 
-  const pinch = Gesture.Pinch()
-    .onStart(() => {
+  const gestures = useMemo(() => {
+    const begin = () => {
+      'worklet';
       gesturing.value = true;
-    })
-    .onUpdate((e) => {
-      // About the fingers' centre, from where this pinch started, so moving the fingers moves the photo too.
-      const to = zoomAbout(
-        { scale: savedScale.value, x: savedX.value, y: savedY.value },
-        savedScale.value * e.scale,
-        { x: e.focalX - boxW.value / 2, y: e.focalY - boxH.value / 2 },
-        { width: boxW.value, height: boxH.value },
-      );
-      scale.value = to.scale;
-      x.value = to.x;
-      y.value = to.y;
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-      savedX.value = x.value;
-      savedY.value = y.value;
-    })
-    .onFinalize(() => {
+    };
+    const finish = () => {
+      'worklet';
       gesturing.value = false;
       gestureEndedAt.value = Date.now();
-    });
+    };
 
-  const pan = Gesture.Pan()
-    .maxPointers(1)
-    .onStart(() => {
-      gesturing.value = true;
-    })
-    .onUpdate((e) => {
-      const o = clampOffset(
-        { x: savedX.value + e.translationX, y: savedY.value + e.translationY },
-        scale.value,
-        { width: boxW.value, height: boxH.value },
-      );
-      x.value = o.x;
-      y.value = o.y;
-    })
-    .onEnd(() => {
-      savedX.value = x.value;
-      savedY.value = y.value;
-    })
-    .onFinalize(() => {
-      gesturing.value = false;
-      gestureEndedAt.value = Date.now();
-    });
+    const pinch = Gesture.Pinch()
+      .onStart(begin)
+      .onUpdate((e) => {
+        // About the fingers' centre, from where this pinch started, so moving the fingers moves the photo too.
+        const to = zoomAbout(
+          { scale: savedScale.value, x: savedX.value, y: savedY.value },
+          savedScale.value * e.scale,
+          { x: e.focalX - boxW.value / 2, y: e.focalY - boxH.value / 2 },
+          { width: boxW.value, height: boxH.value },
+        );
+        scale.value = to.scale;
+        x.value = to.x;
+        y.value = to.y;
+      })
+      .onEnd(() => {
+        applyZoom({ scale: scale.value, x: x.value, y: y.value }, false);
+      })
+      .onFinalize(finish);
 
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .maxDistance(10)
-    .maxDelay(250)
-    .onEnd((e, success) => {
-      if (!success) return;
-      const to = zoomAbout(
-        { scale: savedScale.value, x: savedX.value, y: savedY.value },
-        savedScale.value > 1 ? 1 : DOUBLE_TAP_SCALE,
-        { x: e.x - boxW.value / 2, y: e.y - boxH.value / 2 },
-        { width: boxW.value, height: boxH.value },
-      );
-      scale.value = withTiming(to.scale, { duration: SETTLE_MS });
-      x.value = withTiming(to.x, { duration: SETTLE_MS });
-      y.value = withTiming(to.y, { duration: SETTLE_MS });
-      savedScale.value = to.scale;
-      savedX.value = to.x;
-      savedY.value = to.y;
-    });
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .onStart(begin)
+      .onUpdate((e) => {
+        const o = clampOffset(
+          { x: savedX.value + e.translationX, y: savedY.value + e.translationY },
+          scale.value,
+          { width: boxW.value, height: boxH.value },
+        );
+        x.value = o.x;
+        y.value = o.y;
+      })
+      .onEnd(() => {
+        savedX.value = x.value;
+        savedY.value = y.value;
+      })
+      .onFinalize(finish);
 
-  // Runs on the JS thread, so it can call React. Listed after the double-tap in an Exclusive,
-  // it only fires once the double-tap has failed.
-  const singleTap = Gesture.Tap()
-    .numberOfTaps(1)
-    .maxDistance(10)
-    .maxDuration(250)
-    .runOnJS(true)
-    .onEnd((_e, success) => {
-      if (!success || savedScale.value > 1) return;
-      // The tail of a flick or a pinch can look like a tap, and can beat the pinch saving its scale.
-      if (gesturing.value || Date.now() - gestureEndedAt.value < GESTURE_TAIL_MS) return;
-      onTapRef.current?.();
-    });
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .maxDistance(10)
+      .maxDelay(250)
+      .onEnd((e, success) => {
+        if (!success) return;
+        applyZoom(
+          zoomAbout(
+            { scale: savedScale.value, x: savedX.value, y: savedY.value },
+            savedScale.value > 1 ? 1 : DOUBLE_TAP_SCALE,
+            { x: e.x - boxW.value / 2, y: e.y - boxH.value / 2 },
+            { width: boxW.value, height: boxH.value },
+          ),
+          true,
+        );
+      });
+
+    // Runs on the JS thread, so it can call React. Listed after the double-tap in an Exclusive,
+    // it only fires once the double-tap has failed.
+    const singleTap = Gesture.Tap()
+      .numberOfTaps(1)
+      .maxDistance(10)
+      .maxDuration(250)
+      .runOnJS(true)
+      .onEnd((_e, success) => {
+        if (!success || savedScale.value > 1) return;
+        // The tail of a flick or a pinch can look like a tap, and can beat the pinch saving its scale.
+        if (gesturing.value || Date.now() - gestureEndedAt.value < GESTURE_TAIL_MS) return;
+        onTapRef.current?.();
+      });
+
+    return Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap));
+  }, [applyZoom, scale, x, y, savedScale, savedX, savedY, boxW, boxH, gesturing, gestureEndedAt]);
 
   const photoStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
@@ -204,7 +213,7 @@ export function ZoomablePhoto({
 
   return (
     <View ref={areaRef} style={styles.area} onLayout={onLayout} testID="photo-zoom-area">
-      <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))}>
+      <GestureDetector gesture={gestures}>
         {/* Not moved or scaled itself, so the touch positions are measured from the area. */}
         <View style={styles.hit} collapsable={false}>
           <Animated.View style={[styles.photo, photoStyle]}>
