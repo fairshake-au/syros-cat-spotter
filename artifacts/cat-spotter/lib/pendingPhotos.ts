@@ -434,12 +434,9 @@ function isInsidePhotosDir(ref: string): boolean {
  */
 export async function deleteReviewPhoto(sightingId: number): Promise<void> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return;
-  for (const role of REVIEW_PHOTO_ORDER) {
-    const key = reviewPhotoKey(sightingId, role);
-    await deletePendingPhoto(
-      supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`,
-    );
-  }
+  await Promise.all(
+    REVIEW_PHOTO_ORDER.map((role) => deletePendingPhoto(reviewPhotoRef(reviewPhotoKey(sightingId, role)))),
+  );
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -504,11 +501,17 @@ export async function keepReviewPhotos(
   }
 }
 
+/** Where a review photo's file (native) or stored copy (web) is, as a photo ref. */
+function reviewPhotoRef(key: string): string {
+  return supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`;
+}
+
 async function reviewPhotoExists(key: string): Promise<boolean> {
   try {
+    // On the web the key list is enough; the photo's bytes are not loaded.
     return supportsPhotoFiles
       ? (await FileSystem.getInfoAsync(photoPath(key))).exists
-      : !!(await photoStore()?.getPhoto(key));
+      : !!(await photoStore()?.photoIds())?.includes(key);
   } catch {
     return false;
   }
@@ -525,20 +528,15 @@ export async function listReviewPhotos(
   sightingId: number,
 ): Promise<{ role: ReviewPhotoRole; uri: string }[]> {
   if (!Number.isInteger(sightingId) || sightingId <= 0) return [];
-  const uriOf = (role?: ReviewPhotoRole) => {
-    const key = reviewPhotoKey(sightingId, role);
-    return supportsPhotoFiles ? photoPath(key) : `${IDB_PREFIX}${key}`;
-  };
+  const [hasCover, hasFirst, hasFace, hasBody] = await Promise.all(
+    REVIEW_PHOTO_ORDER.map((role) => reviewPhotoExists(reviewPhotoKey(sightingId, role))),
+  );
+  const uriOf = (role?: ReviewPhotoRole) => reviewPhotoRef(reviewPhotoKey(sightingId, role));
   const found: { role: ReviewPhotoRole; uri: string }[] = [];
-  const hasFirst = await reviewPhotoExists(reviewPhotoKey(sightingId, 'first'));
-  if (await reviewPhotoExists(reviewPhotoKey(sightingId))) {
-    found.push({ role: hasFirst ? 'face' : 'first', uri: uriOf() });
-  }
-  for (const role of ['first', 'face', 'body'] as const) {
-    if (role === 'first' ? hasFirst : await reviewPhotoExists(reviewPhotoKey(sightingId, role))) {
-      found.push({ role, uri: uriOf(role) });
-    }
-  }
+  if (hasCover) found.push({ role: hasFirst ? 'face' : 'first', uri: uriOf() });
+  if (hasFirst) found.push({ role: 'first', uri: uriOf('first') });
+  if (hasFace) found.push({ role: 'face', uri: uriOf('face') });
+  if (hasBody) found.push({ role: 'body', uri: uriOf('body') });
   return found;
 }
 
