@@ -2,9 +2,16 @@
 ticket: SYC-873
 kind: spec
 title: Better, faster photo matching
-revision: Draft 1
+revision: Draft 2
+previous_revision: Draft 1
 stage: reviewed
-date: 2026-12-18
+date: 2026-12-19
+history:
+  - Draft 1 · 18 Dec
+changes: >
+  The question put to the AI is now a fixed checklist of a cat's features, with rules for when two
+  cats are different. The test also scores fingerprints on their own, for information only. D6 now
+  recommends comparing all 10 nearby cats.
 source: docs/specs/better-faster-matching.md
 page: https://claude.ai/artifact/2BppvHb1VoVbhwQfFHZ6kY
 summary: >
@@ -18,7 +25,7 @@ summary: >
 
 ## 0. What you are asked to decide
 
-Seven choices, all yours (your words on SYC-873, 18 Dec: "this is all for me to decide"). D1 sets the bar every change must pass. D3 to D6 each name something the test will try: picking it means it is tried, and kept only if it passes D1.
+Seven choices, all yours (your words on SYC-873, 18 Dec: "this is all for me to decide"). D1 sets the bar every change must pass. In D3 to D6, picking a change means the test tries it, and it is kept only if it passes D1.
 
 ### D1. How much better must the new check be before it goes live?
 
@@ -95,20 +102,21 @@ Seven choices, all yours (your words on SYC-873, 18 Dec: "this is all for me to 
   - Risk: Ships a speed change the test may show makes matching worse.
   - Also changes: D1's accuracy bar no longer applies to this change.
 
+<!-- changed R14 in Draft 2: The recommendation is now No: compare all 10 nearby cats. Before, it was to narrow them to 5 by fingerprint. -->
 ### D6. Should the check narrow the 10 nearby cats down before comparing?
 
-- **(Recommended)** Yes, by fingerprint. The server already makes a "fingerprint" of each cat photo for the team's Find from a photo. It picks the 5 nearby cats whose fingerprints look closest, and only those go to the AI.
+- **(Recommended)** No. All 10 nearby cats are compared, as today.
+  - Good: The right cat is never left out before the compare. In October's check of four cats, the right one came 1st, 2nd, 5th and 7th of the island's 28 by fingerprint, so a shortlist of 5 would have missed one of the four.
+  - Risk: The slowest choice, so the 8 seconds in D1 has to come from D3 and D5.
+  - Also changes: Nothing else. The test still records how often a shortlist of 5 would have kept the right cat (§5), so this can be looked at again with real numbers.
+- Yes, by fingerprint. The server already makes a "fingerprint" of each cat photo for the team's Find from a photo. It picks the 5 nearby cats whose fingerprints look closest, and only those go to the AI.
   - Good: Half the pictures, so a faster check, with no new AI step (the fingerprint runs on our own server).
-  - Risk: If the right cat's fingerprint isn't among the closest 5, it is never compared, and the spotter has to find it with "Find it yourself". The test measures how often.
+  - Risk: If the right cat's fingerprint isn't among the closest 5, it is never compared, and the spotter has to find it with "Find it yourself". Fingerprints also tend to group photos taken in the same place, and these 10 cats all live near each other.
   - Also changes: The cats left out still count as compared in the team's record, so a hand pick of one is counted as the check's miss, not a distance miss.
 - Yes, by coat colour. A cat whose stored colour clearly differs from the new photo's is left out.
   - Good: Fewer cats to compare.
   - Risk: Most wrong suggestions had a similar coat, so this saves time but not mistakes. A colour misread at night hides the right cat. The new photo's colour must be read first, one more AI step.
   - Also changes: The same record rule as above.
-- No. All 10 nearby cats are compared, as today.
-  - Good: The right cat is never left out before the compare.
-  - Risk: The slowest check.
-  - Also changes: Nothing else.
 
 ### D7. Should the phone start sending the photo before the spotter presses the button?
 
@@ -164,12 +172,39 @@ These change nothing a spotter sees and can't make matching worse, so they don't
 ## 4. How it works behind the screen
 
 - **Each picture labelled where it appears.** A short line naming the cat goes just before each of its pictures, instead of one list at the start.
-- **A new question.** For each known cat the check lists what matches and what differs (coat pattern, face, ears, tail, any marks), then gives a verdict: same cat, different cat, or can't tell, plus how sure it is from 0 to 1.
+<!-- changed R15 in Draft 2: The check works through a fixed list of features and follows set rules, both listed below. Before, it only listed what matches and differs in general terms. -->
+- **A new question.** For each known cat the check works through the checklist below, writing "matches", "differs" or "can't see" for each feature. Then it gives a verdict: same cat, different cat, or can't tell, plus how sure it is from 0 to 1.
 - **The score kept stays a number.** It is the check's own 0 to 1, held to 0.4 or more for "same" and "can't tell", and under 0.4 for "different". So everything that reads the score today agrees with the verdict: what is shown, a replayed answer, and "suggested" versus "picked by hand" in the team's record.
 - **Phones that haven't updated.** The app has no over-the-air updates. The answer keeps its percentage, from that score, and adds the verdict. An updated app shows words; an older one still shows a percentage. The API's description of a suggestion gains the verdict.
 - **Find from a photo** (the team's search) keeps today's question and its own 0.8 and 0.5 bands. Only the spotter's check changes.
 - **One 30-second limit** covers the whole check, however many steps it has.
 - **Going back.** One server setting switches back to today's check. Updated phones then show a percentage again, because the answer has no verdict.
+
+<!-- new R15 in Draft 2: The features the check must compare, and the rules it must follow. -->
+### The checklist
+
+| What it compares | What it looks for |
+|---|---|
+| White patches | Where each one starts and stops: face, chin, chest, belly |
+| Face | The shape of any blaze or mask, and stripes on the forehead and cheeks |
+| Nose and chin | Colour, and any spot or smudge |
+| Legs and paws | Which paws are white, and how far up |
+| Body | Stripes, blotches or patches, side by side with the same side of the other cat |
+| Tail | Rings, tip colour, and whether it is short or bent |
+| Eyes | Colour, only where the light is good enough to tell |
+| Lasting marks | Scars, a torn ear, a missing eye |
+
+The rules it follows:
+
+- A similar coat colour or pattern is never enough on its own for "same cat". At least one particular marking has to match.
+- One clear difference in a lasting marking, plain to see in both photos, means "different cat".
+- If the photos show opposite sides, or the cat is one plain colour with no marks in view, the verdict is "can't tell".
+- Size, weight, pose, lighting and background don't count either way.
+- A clipped ear tip on only one photo isn't a difference, because the cat may have been sterilised since. Nor is a new wound or scar.
+
+The wording is tuned on the first half of the test (§5). The features and rules above stay unless the test shows one of them does harm, and then the results say which.
+
+A checklist can't bring out a marking the photo doesn't show, so it depends on the close-ups in D3.
 
 ## 5. The test
 
@@ -180,9 +215,26 @@ Built from real spots in the way SYC-866's photo test was (`scripts/photoCheckEv
   - The first spot of a new cat: the check should show no cat. Today's wrong suggestions are this kind.
 - **The right answer.** Where each spot is filed now, after any move or merge by the team. Where the team has confirmed or corrected a match, that settles it. Claude checks the rest by eye. Any pair Claude can't call goes to you on one sheet, as photos side by side, and those hard cases are scored and reported separately rather than left out.
 - **How a check is scored.** A wrong cat shown counts as a wrong suggestion, even if the right cat is shown too. The right cat counts as shown if it is anywhere in the suggestions.
+<!-- new R15 in Draft 2: Wrong cats are also counted separately for each wording, because the new rules answer "can't tell" more often. -->
+- **The two wordings are also counted apart.** The new rules say "can't tell" more often, for plain black cats above all. Under D2's first option those cats are still shown, as "Could be this cat", so the results say how many wrong cats came from each wording.
 - **Replayed as it was.** Each spot is compared with the cats within 500 m when it was taken, using their photos from before it, never its own.
 - **Fair.** The set is fixed by rule before the first run and split in half by cat, so no cat is in both halves. Changes are tuned on one half; the pass or fail runs once on the other. Each case runs 3 times and the worst answer counts. Today's check runs on the same set.
 - **Printed:** case numbers and answers only. Never a photo, a name or a position (the repo is public).
+
+<!-- new R16 in Draft 2: The same test also scores machine learning on its own, without changing what goes live. -->
+### Fingerprints on their own
+
+The same cases are also answered without the AI, by fingerprint alone: how close the new photo's fingerprint is to each nearby cat's. This is for information. It can't go live from this spec, and it can't hold up the changes above.
+
+- **What is tried:** the model the server already has (DINOv2 small), and one ready-made model built to tell individual animals apart, if its licence allows our use. Each is tried on whole photos, and on close-ups if D3 is picked.
+- **How it is scored:** the same way as the AI check. The cut-off for "same cat" is set on the first half and scored once on the second.
+- **What you get:** right cats, wrong cats and time beside the AI's, and how often the right cat was in the closest 5.
+- **What happens next:** if fingerprints do as well as the AI check or better, Claude brings you a separate proposal. Training a model on our own cats waits for many more confirmed photos, and belongs to SYC-57 (visual memory).
+- **Privacy:** the models run on our own server in Replit. No photo goes to a new company.
+
+Why it is worth trying: in [a study of 518 cats and 2,483 dogs](https://arxiv.org/html/2603.02270), the best model put the right animal first 82% of the time from photos alone. It had first been trained on 1.9 million pet photos. Those are pet photos, so street cats are probably harder.
+
+**Unchecked:** the ready-made model's licence, and whether it fits in Replit's memory. Claude checks both before the test. MiewID is first choice; its page states no licence that Claude could find. MegaDescriptor's licence is non-commercial only. If neither can be used, only the model we have is scored.
 
 **Unchecked:** how many spots of an already-known cat exist. Claude counts them in Replit first. If there are fewer than 20, you'll be asked to photograph a few cats you know, as you did for SYC-866.
 
@@ -192,7 +244,8 @@ Built from real spots in the way SYC-866's photo test was (`scripts/photoCheckEv
 
 - **First:** SYC-866 part B, which rewrites the same AI call and adds its own database change, merges. This build starts from it.
 - **PR 1:** the safe fixes in §3. Any database change is ordered after SYC-866's by the migration owner named in the build brief.
-- **PR 2:** the test script, read-only. You pull main in Replit's Git pane; Claude runs it there and reports.
+<!-- changed R16 in Draft 2: The test script also scores fingerprints. Before, it only scored the AI check. -->
+- **PR 2:** the test script, read-only, including the fingerprint scores (§5). A ready-made model is fetched for the test only and never added to the app or the repo. You pull main in Replit's Git pane; Claude runs it there and reports.
 - **PR 3:** the winning changes, the close-ups (if D3), and the screen wording (if D2 changes it; translation file, one owner session). Only if the test passes D1.
 - Each PR opens as a draft, with the affected tests run locally first. Code tests use a mocked model, as today. They check the labels before each picture, the close-ups and their privacy rules, photo size and thinking level, the verdict reader and the score rule, what reaches old and new phones, that a hidden cat still never appears, and that the 30 seconds covers the whole check.
 - After release, the new count in §3 shows how often spotters turn suggestions down. If it rises above what the test promised, the setting in §4 switches back.
@@ -201,6 +254,8 @@ Built from real spots in the way SYC-866's photo test was (`scripts/photoCheckEv
 
 ## 7. Not in this change
 
+<!-- new R16 in Draft 2: Machine learning is measured here but not switched on. -->
+- **Matching by fingerprint alone, or training our own model.** Measured in §5, decided separately.
 - **Changing the 500 m or 10-cat limits.** Settled in Part 2h.
 - **A different AI provider.** Only OpenAI models are offered through Replit's proxy today (unchecked whether that has changed).
 - **Find from a photo's own question** (§4). It can follow once the spotter's check has proved itself.
@@ -228,3 +283,6 @@ Built from real spots in the way SYC-866's photo test was (`scripts/photoCheckEv
 | R11 | Field count in PR 1, and migration order with SYC-866. | Minor | §3 and §6. |
 | R12 | "Newest clear spot" undefined; a narrowed-out cat would be mislabelled a distance miss. | Minor | D4 defines it; D6 says narrowed-out cats count as compared. |
 | R13 | The line under each suggestion wasn't specified. | Minor | §2. |
+| R14 | The first draft missed October's fingerprint check (`docs/reviews/syc-527-accuracy.md`), where a shortlist of 5 would have lost one cat in four. Samuel, 19 Dec: "change D6 to No". | Important | Draft 2: D6 recommends No. |
+| R15 | Samuel asked on 19 Dec for a question "much more specific about what particular features should be considered". | Important | Draft 2: §4 checklist and rules; §5 counts the two wordings apart. |
+| R16 | Samuel asked on 19 Dec whether machine learning could do the matching, and said to add the comparison. | Important | Draft 2: §5 scores fingerprints on their own; §6 and §7 follow. |
