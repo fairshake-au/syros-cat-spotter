@@ -197,7 +197,7 @@ These change nothing a spotter sees and can't make matching worse, so they don't
 The rules it follows:
 
 - A similar coat colour or pattern is never enough on its own for "same cat". At least one particular marking has to match.
-- One clear difference in a lasting marking, plain to see in both photos, means "different cat".
+- One clear difference in any feature above, plain to see in both photos, means "different cat". A white paw on one cat and a dark one on the other is enough.
 - If the photos show opposite sides, or the cat is one plain colour with no marks in view, the verdict is "can't tell".
 - Size, weight, pose, lighting and background don't count either way.
 - A clipped ear tip on only one photo isn't a difference, because the cat may have been sterilised since. Nor is a new wound or scar.
