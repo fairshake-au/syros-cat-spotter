@@ -9,7 +9,7 @@ A mobile app (Expo) for tourists and residents of Syros, Greece to identify and 
 - Mobile: palette + semantic colors in `artifacts/cat-spotter/constants/colors.ts`; typography/spacing/radii/shadows in `constants/theme.ts`; fonts loaded via `@expo-google-fonts/{poppins,nunito,space-mono}` in `app/_layout.tsx`.
 
 ## Architecture
-- `artifacts/cat-spotter` — Expo app (expo-router, 4 tabs: Map, Cats, Spot, Profile; plus `cat/[id]` and `review` screens).
+- `artifacts/cat-spotter` — Expo app (expo-router, 5 tabs: Home, Cats, Spot, Help, Profile; plus `cat/[id]`, `review` and other screens in `app/`).
   - `context/` — Language (i18n + AsyncStorage), Device (anonymous device id), Offline (NetInfo + queued sightings sync).
   - `components/AppMap.tsx` / `AppMap.web.tsx` — platform-split map: react-native-maps (pinned 1.18.0) on native, OpenStreetMap iframe fallback on web (react-native-maps does not bundle on web).
   - Offline map: `lib/offlineTiles.ts` pre-downloads OSM tiles for Syros (z11–15 island-wide, z16 Ermoupoli/Ano Syros, ~350 tiles) to FileSystem on first online launch; `components/OsmTiles.tsx` switches native maps to the local `file://` tile template once ready.
